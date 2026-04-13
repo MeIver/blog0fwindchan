@@ -30,7 +30,8 @@
 
 <script setup lang="ts">
 import { useArticleContent } from '@/composables/useArticleContent'
-// 引入所有模态框组件
+import { useThemeStore } from '@/views/stores/themeStore'
+import { onMounted } from 'vue'
 import LoginModal from '@/components/admin/LoginModal.vue'
 import SettingsModal from '@/components/common/SettingsModal.vue'
 import FriendModal from '@/components/admin/FriendModal.vue'
@@ -43,6 +44,11 @@ import ImageLayoutModal from '@/components/admin/ImageLayoutModal.vue'
 import ToastManager from '@/components/common/ToastManager.vue'
 
 const { isDarkTheme } = useArticleContent()
+const themeStore = useThemeStore()
+
+onMounted(() => {
+  themeStore.init()
+})
 </script>
 
 <style>

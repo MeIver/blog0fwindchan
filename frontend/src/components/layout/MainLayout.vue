@@ -152,6 +152,8 @@
 import { useThrottledScrollHandler } from '@/composables/useThrottledScrollHandler'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useToast } from '@/composables/useToast'
+import { useThemeStore } from '@/views/stores/themeStore'
+import { useSettingsStore } from '@/views/stores/useSettingsStore'
 import { useRoute } from 'vue-router'
 
 import TypeWriter from '@/components/common/TypeWriter.vue'
@@ -160,7 +162,6 @@ import MobileNavPanel from './MobileNavPanel.vue'
 import ParticleLayer from './ParticleLayer.vue'
 import NavPanel from './NavPanel.vue'
 
-// 修改图片导入
 const logo = '/favicon.png'
 const lightWallpaper = '/assets/images/wallpaper.webp'
 const darkWallpaper = '/assets/images/dark-theme-wallpaper.webp'
@@ -168,66 +169,54 @@ const darkWallpaper = '/assets/images/dark-theme-wallpaper.webp'
 const navExpanded = ref(false)
 
 const { notify } = useToast()
+const themeStore = useThemeStore()
+const settingsStore = useSettingsStore()
 
-// 当前页面标题
 const route = useRoute()
 const currentLocation = computed<string>(() => {
   return (route.meta?.title as string) || '首页'
 })
 
-// 主题状态
-const isDarkTheme = ref(false)
+const isDarkTheme = computed(() => themeStore.isDark)
 
-// 壁纸样式计算属性
 const wallpaperStyle = computed(() => ({
   backgroundImage: `url(${isDarkTheme.value ? darkWallpaper : lightWallpaper})`,
   transform: 'translate3d(0,0,0)',
-  backfaceVisibility: 'hidden' as const, // 添加类型断言
+  backfaceVisibility: 'hidden' as const,
   willChange: 'transform',
+  transition: `background-image ${themeStore.settings.transitionDuration}ms ease`,
 }))
 
-// 壁纸切换函数
 const toggleWallpaper = () => {
-  isDarkTheme.value = !isDarkTheme.value
-  localStorage.setItem('theme', isDarkTheme.value ? 'dark' : 'light')
-
+  themeStore.toggleTheme()
   notify({
     message: `已切换到${isDarkTheme.value ? '暗色' : '亮色'}主题了哦(/≧▽≦)/`,
     type: 'success',
   })
 }
 
-// 初始化主题
 onMounted(() => {
-  const savedTheme = localStorage.getItem('theme')
-  isDarkTheme.value = savedTheme === 'dark'
+  themeStore.init()
 })
 
-// 移动端状态控制
 const isMobile = ref(false)
 const showMobileNav = ref(false)
 
-// 添加滚动位置记录
 let scrollPosition = 0
 
-// 添加滚动条宽度记录
 const scrollbarWidth = ref(0)
 
-// 检测设备类型
 const checkDevice = () => {
   isMobile.value = window.innerWidth < 768
 }
 
-// 监听窗口大小变化
 onMounted(() => {
   checkDevice()
   window.addEventListener('resize', checkDevice)
 
-  // 计算滚动条宽度
   scrollbarWidth.value = window.innerWidth - document.documentElement.clientWidth
 })
 
-// 添加滚动状态跟踪
 const isScrolling = ref(false)
 const { handleScroll } = useThrottledScrollHandler(isScrolling)
 
@@ -243,43 +232,35 @@ onUnmounted(() => {
   window.removeEventListener('resize', checkDevice)
 })
 
-// 锁定滚动
 const lockScroll = () => {
   const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth
   document.documentElement.style.overflow = 'hidden'
   document.documentElement.style.paddingRight = `${scrollbarWidth}px`
 }
 
-// 解锁滚动
 const unlockScroll = () => {
   document.documentElement.style.overflow = ''
   document.documentElement.style.paddingRight = ''
 }
 
-// 优化移动导航状态监听
 watch(showMobileNav, (isOpen) => {
   if (isOpen) {
-    // 保存当前滚动位置
     scrollPosition = window.scrollY
     lockScroll()
   } else {
     unlockScroll()
-    // 恢复滚动位置
     window.scrollTo(0, scrollPosition)
   }
 })
 
-// 组件卸载时确保解锁
 onUnmounted(() => {
   unlockScroll()
 })
 
-// 添加时间显示
 const currentTime = ref('')
 const currentDate = ref('')
 let timeInterval: number | null = null
 
-// 格式化时间函数
 const updateDateTime = () => {
   const now = new Date()
   currentTime.value = new Intl.DateTimeFormat('zh-CN', {
@@ -296,43 +277,52 @@ const updateDateTime = () => {
   }).format(now)
 }
 
-// 在组件挂载时启动时间更新
 onMounted(() => {
-  updateDateTime() // 立即更新一次
+  updateDateTime()
   timeInterval = window.setInterval(updateDateTime, 1000)
 })
 
-// 在组件卸载时清除定时器
 onUnmounted(() => {
   if (timeInterval) {
     clearInterval(timeInterval)
   }
 })
 
-// 监听路由变化以触发打字效果
 watch(
   currentLocation,
-  () => {
-    // TypeWriter组件会自动处理文本变化
-  },
+  () => {},
   { immediate: true },
 )
 
-// 页面切换过渡动画----=-
 const transitionName = ref('fade')
 const isTransitioning = ref(false)
 
-// 根据路由变化决定过渡效果
+const getTransitionName = computed(() => {
+  const effect = settingsStore.transition.effect
+  if (effect === 'none') return ''
+  if (effect === 'fade') return 'fade'
+  if (effect === 'slide') {
+    const toDepth = route.path.split('/').length
+    return toDepth > 2 ? 'slide-left' : 'slide-right'
+  }
+  if (effect === 'zoom') return 'zoom'
+  if (effect === 'flip') return 'flip'
+  return 'fade'
+})
+
 watch(
   () => route.path,
   (to, from) => {
-    const toDepth = to.split('/').length
-    const fromDepth = from.split('/').length
-    transitionName.value = toDepth < fromDepth ? 'slide-right' : 'slide-left'
+    if (settingsStore.transition.effect === 'slide') {
+      const toDepth = to.split('/').length
+      const fromDepth = from.split('/').length
+      transitionName.value = toDepth < fromDepth ? 'slide-right' : 'slide-left'
+    } else {
+      transitionName.value = getTransitionName.value
+    }
   },
 )
 
-// 过渡动画钩子
 const beforeEnter = () => {
   isTransitioning.value = true
 }
@@ -806,6 +796,51 @@ const afterEnter = () => {
 .slide-right-leave-to {
   opacity: 0;
   transform: translateX(30px);
+  filter: var(--page-transition-blur);
+}
+
+/* Zoom transition */
+.zoom-enter-active,
+.zoom-leave-active {
+  transition:
+    transform var(--page-transition-duration) var(--page-transition-timing),
+    opacity var(--page-transition-duration) var(--page-transition-timing),
+    filter var(--page-transition-duration) var(--page-transition-timing);
+  will-change: transform, opacity;
+}
+
+.zoom-enter-from {
+  opacity: 0;
+  transform: scale(0.9);
+  filter: var(--page-transition-blur);
+}
+
+.zoom-leave-to {
+  opacity: 0;
+  transform: scale(1.1);
+  filter: var(--page-transition-blur);
+}
+
+/* Flip transition */
+.flip-enter-active,
+.flip-leave-active {
+  transition:
+    transform var(--page-transition-duration) var(--page-transition-timing),
+    opacity var(--page-transition-duration) var(--page-transition-timing),
+    filter var(--page-transition-duration) var(--page-transition-timing);
+  will-change: transform, opacity;
+  transform-style: preserve-3d;
+}
+
+.flip-enter-from {
+  opacity: 0;
+  transform: perspective(1000px) rotateY(-15deg);
+  filter: var(--page-transition-blur);
+}
+
+.flip-leave-to {
+  opacity: 0;
+  transform: perspective(1000px) rotateY(15deg);
   filter: var(--page-transition-blur);
 }
 

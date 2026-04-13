@@ -36,6 +36,20 @@ export interface PaginationSettings {
   adminSponsors: number
 }
 
+export type TransitionEffect = 'fade' | 'slide' | 'zoom' | 'flip' | 'none'
+
+export interface TransitionSettings {
+  effect: TransitionEffect
+  duration: number
+  enableBlur: boolean
+}
+
+const defaultTransitionSettings: TransitionSettings = {
+  effect: 'fade',
+  duration: 400,
+  enableBlur: true,
+}
+
 // --- 2. 默认设置常量 ---
 
 // 默认打字机效果设置
@@ -79,10 +93,10 @@ export const useSettingsStore = defineStore('settings', {
     particles: { ...defaultParticleSettings },
     pagination: { ...defaultPaginationSettings },
     toast: { ...defaultToastSettings },
+    transition: { ...defaultTransitionSettings },
   }),
 
   actions: {
-    // ... TypeWriter Actions ...
     setTypeWriterSettings(settings: Partial<TypeWriterSettings>) {
       this.typeWriter = { ...this.typeWriter, ...settings }
       this.saveToLocalStorage()
@@ -92,7 +106,6 @@ export const useSettingsStore = defineStore('settings', {
       this.saveToLocalStorage()
     },
 
-    // ... Particle Actions ...
     setParticleSettings(settings: Partial<ParticleSettings>) {
       this.particles = { ...this.particles, ...settings }
       this.saveToLocalStorage()
@@ -102,7 +115,6 @@ export const useSettingsStore = defineStore('settings', {
       this.saveToLocalStorage()
     },
 
-    // ... Pagination Actions ...
     setPaginationSettings(settings: Partial<PaginationSettings>) {
       this.pagination = { ...this.pagination, ...settings }
       this.saveToLocalStorage()
@@ -112,7 +124,6 @@ export const useSettingsStore = defineStore('settings', {
       this.saveToLocalStorage()
     },
 
-    // ... Toast Actions ...
     setToastSettings(settings: Partial<ToastSettings>) {
       this.toast = { ...this.toast, ...settings }
       this.saveToLocalStorage()
@@ -122,13 +133,22 @@ export const useSettingsStore = defineStore('settings', {
       this.saveToLocalStorage()
     },
 
-    // --- 持久化逻辑 ---
+    setTransitionSettings(settings: Partial<TransitionSettings>) {
+      this.transition = { ...this.transition, ...settings }
+      this.saveToLocalStorage()
+    },
+    resetTransitionSettings() {
+      this.transition = { ...defaultTransitionSettings }
+      this.saveToLocalStorage()
+    },
+
     saveToLocalStorage() {
       const settingsToSave = {
         typeWriter: this.typeWriter,
         particles: this.particles,
         pagination: this.pagination,
         toast: this.toast,
+        transition: this.transition,
       }
       localStorage.setItem('blog_settings', JSON.stringify(settingsToSave))
     },
@@ -144,6 +164,8 @@ export const useSettingsStore = defineStore('settings', {
           if (parsed.pagination)
             this.pagination = { ...defaultPaginationSettings, ...parsed.pagination }
           if (parsed.toast) this.toast = { ...defaultToastSettings, ...parsed.toast }
+          if (parsed.transition)
+            this.transition = { ...defaultTransitionSettings, ...parsed.transition }
         } catch (e) {
           console.error('读取设置失败，已重置为默认', e)
         }
