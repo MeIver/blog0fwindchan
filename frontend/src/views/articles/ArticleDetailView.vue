@@ -1,6 +1,24 @@
 <!-- frontend\src\views\articles\ArticleDetailView.vue -->
 <template>
   <div class="article-view-container">
+    <!-- 阅读进度恢复提示 -->
+    <Transition name="slide-down">
+      <div v-if="showRestorePrompt" class="restore-prompt glass-container">
+        <div class="restore-content">
+          <i class="fas fa-bookmark"></i>
+          <span>上次读到 {{ savedProgressPercent }}%，是否继续阅读？</span>
+        </div>
+        <div class="restore-actions">
+          <button class="restore-btn confirm" @click="handleConfirmRestore">
+            <i class="fas fa-check"></i> 继续
+          </button>
+          <button class="restore-btn cancel" @click="handleCancelRestore">
+            <i class="fas fa-times"></i> 从头开始
+          </button>
+        </div>
+      </div>
+    </Transition>
+
     <!-- 顶部标题栏区域 -->
     <div class="page-header">
       <div class="back-area" @click="$router.back()">
@@ -69,21 +87,15 @@
 </template>
 
 <script setup lang="ts">
-/**
- * @file ArticleDetailView.vue
- * @description 文章详情视图组件。
- * 负责解析路由参数、拉取文章数据、整合 Markdown 渲染配置、
- * 以及接管全局阅读进度条的滚动监听逻辑。
- */
-
 import { useArticleNavigation } from '@/composables/useArticleNavigation'
-import { computed, nextTick, watch, onMounted, onUnmounted } from 'vue'
+import { computed, nextTick, watch, onMounted, onUnmounted, ref } from 'vue'
 import { useReadingProgress } from '@/composables/useReadingProgress'
 import { useArticleContent } from '@/composables/useArticleContent'
 import { useSettingsStore } from '@/views/stores/useSettingsStore'
 import { useCodeHighlight } from '@/composables/useCodeHighlight'
 import { useArticleStore } from '@/views/stores/articleStore'
 import { useArticleInfo } from '@/composables/useArticleInfo'
+import { useReadingProgressStore } from '@/views/stores/readingProgressStore'
 import { useToast } from '@/composables/useToast'
 import { useRoute } from 'vue-router'
 
@@ -97,54 +109,36 @@ import '@/styles/articleInfo.css'
 import '@/styles/pageHeader.css'
 import '@/styles/codeBlock.css'
 
-// --- Store 与路由实例 ---
 const settingsStore = useSettingsStore()
 const route = useRoute()
 const articleStore = useArticleStore()
+const progressStore = useReadingProgressStore()
 
 const { notify } = useToast()
 
-// --- 组合式函数状态解构 ---
-
-// 1. 文章内容基础渲染工具
 const { isDarkTheme, formatDate, markdownOptions: baseMarkdownOptions } = useArticleContent()
 
-// 2. 全局二合一进度条状态池 (涵盖打字进度与阅读进度)
 const { globalProgress, isTypingMode, showProgress } = useReadingProgress()
 
-// 3. 代码高亮配置插件
 const { codeHighlightOptions } = useCodeHighlight()
 
-/**
- * @type {ComputedRef<MarkdownOptions>} markdownOptions
- * @description 最终传递给底层渲染器的 Markdown 配置。
- * 融合了基础配置 (linkify, html等) 与代码高亮 (highlight.js) 配置。
- */
 const markdownOptions = {
   ...baseMarkdownOptions,
   ...codeHighlightOptions,
 }
 
-/**
- * @type {ComputedRef<'frontend' | 'topics' | 'novels'>} type
- * @description 根据当前路由的 URL 路径，动态推断文章所属的分类板块。
- */
 const type = computed(() => {
   if (route.path.includes('/articles/topics/')) return 'topics'
   if (route.path.includes('/articles/novels/')) return 'novels'
   return 'frontend'
 })
 
-// 当前文章的响应式数据源
 const article = computed(() => articleStore.currentArticle)
 const articleContent = computed(() => article.value?.content || '')
 
-// --- 文章元数据提取 ---
-// 解构出字数、精确行数、阅读时间以及更新行数的回调函数
 const { estimateWords, exactLineCount, readingTime, articleToc, updateLineCount } =
   useArticleInfo(articleContent)
 
-// --- 文章底部导航计算 ---
 const currentId = computed(() => route.params.id as string)
 const articles = computed(() => articleStore.getArticleList(type.value) || [])
 const { prevArticle, nextArticle } = useArticleNavigation({
@@ -152,36 +146,88 @@ const { prevArticle, nextArticle } = useArticleNavigation({
   currentId,
 })
 
-/**
- * 滚动监听处理器：计算并派发全局阅读进度
- * @description
- * 在页面发生滚动时触发。
- * 若当前判定处于“打字机动画模式” (isTypingMode 为 true)，则拒绝篡改 globalProgress，
- * 将进度控制权保留给 ContentTypeWriter 组件。
- * 打字结束后，依据页面当前的滚动高度比例 (0% - 100%) 平滑更新阅读进度条。
- */
+const showRestorePrompt = ref(false)
+const savedProgressPercent = ref(0)
+const savedScrollPosition = ref(0)
+
+const SAVE_INTERVAL = 2000
+let saveTimer: number | null = null
+let lastSavedPosition = 0
+
 const handleReadingScroll = () => {
-  // 防御机制：如果还在打字模式，滚动条不允许篡改进度awa！
   if (isTypingMode.value) return
 
-  // 计算当前的垂直滚动距离与页面可滚动的总高度
   const scrollTop = window.scrollY || document.documentElement.scrollTop
   const docHeight = document.documentElement.scrollHeight - window.innerHeight
 
   if (docHeight > 0) {
-    // 限制进度值在 0 到 100 之间
     globalProgress.value = Math.min(100, Math.max(0, (scrollTop / docHeight) * 100))
   } else {
-    // 边界处理：文章内容过短，未产生滚动条时，视作已读完
     globalProgress.value = 100
   }
 }
 
-/**
- * 文章内容区域的事件代理 (Event Delegation)
- * @description 拦截并处理 Markdown 动态渲染内容中的所有交互事件。
- * 依靠 CSS 驱动状态动画，JS 仅负责调用 API 与切换类名。
- */
+const saveReadingProgress = () => {
+  const articleId = route.params.id as string
+  if (!articleId) return
+
+  const scrollTop = window.scrollY || document.documentElement.scrollTop
+  const docHeight = document.documentElement.scrollHeight - window.innerHeight
+  const progress = docHeight > 0 ? (scrollTop / docHeight) * 100 : 100
+
+  if (Math.abs(scrollTop - lastSavedPosition) > 100) {
+    progressStore.updateProgress(articleId, scrollTop, progress)
+    lastSavedPosition = scrollTop
+  }
+}
+
+const checkReadingProgress = () => {
+  const articleId = route.params.id as string
+  if (!articleId) return
+
+  const saved = progressStore.getProgress(articleId)
+  if (saved && saved.progress > 5 && saved.progress < 95) {
+    savedProgressPercent.value = Math.round(saved.progress)
+    savedScrollPosition.value = saved.scrollPosition
+    showRestorePrompt.value = true
+  }
+}
+
+const handleConfirmRestore = () => {
+  showRestorePrompt.value = false
+
+  const maxAttempts = 10
+  let attempts = 0
+
+  const tryRestore = () => {
+    const docHeight = document.documentElement.scrollHeight - window.innerHeight
+
+    if (docHeight >= savedScrollPosition.value || attempts >= maxAttempts) {
+      window.scrollTo({
+        top: Math.min(savedScrollPosition.value, docHeight),
+        behavior: 'smooth',
+      })
+      notify({
+        message: '已恢复到上次阅读位置~',
+        type: 'success',
+      })
+    } else {
+      attempts++
+      requestAnimationFrame(tryRestore)
+    }
+  }
+
+  setTimeout(tryRestore, 100)
+}
+
+const handleCancelRestore = () => {
+  showRestorePrompt.value = false
+  const articleId = route.params.id as string
+  if (articleId) {
+    progressStore.clearProgress(articleId)
+  }
+}
+
 const handleContentClick = async (e: MouseEvent) => {
   const target = e.target as HTMLElement
   const copyBtn = target.closest('.code-copy-btn') as HTMLButtonElement
@@ -192,10 +238,8 @@ const handleContentClick = async (e: MouseEvent) => {
   try {
     await navigator.clipboard.writeText(rawCode)
 
-    // 注入类名！
     copyBtn.classList.add('copied')
 
-    // 2秒后撤销类名，恢复原状
     setTimeout(() => {
       copyBtn.classList.remove('copied')
     }, 2000)
@@ -213,42 +257,45 @@ const handleContentClick = async (e: MouseEvent) => {
   }
 }
 
-// --- 生命周期钩子 ---
-
 onMounted(async () => {
-  // 1. 初始化拉取当前分类的文章索引
+  progressStore.init()
+
   await articleStore.fetchArticleIndex()
 
-  // 2. 依据路由 ID 拉取目标文章全文
   if (typeof route.params.id === 'string') {
     await articleStore.fetchArticle(type.value, route.params.id as string)
-    // 内容加载完毕后，平滑滚动至顶部，提供清爽的阅读起点
+
     if (article.value) {
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      setTimeout(() => {
+        checkReadingProgress()
+      }, 500)
     }
   }
 
-  // 3. 开启全局顶部进度条的显示权限，并挂载被动式滚动监听器以优化性能
   showProgress.value = true
   window.addEventListener('scroll', handleReadingScroll, { passive: true })
+
+  saveTimer = window.setInterval(saveReadingProgress, SAVE_INTERVAL)
 })
 
 onUnmounted(() => {
-  // 离开当前文章详情页时，卸载进度条 UI 并移除事件监听，防止内存泄露与状态污染
   showProgress.value = false
   window.removeEventListener('scroll', handleReadingScroll)
+
+  if (saveTimer) {
+    clearInterval(saveTimer)
+    saveTimer = null
+  }
+
+  saveReadingProgress()
 })
 
-/**
- * 路由参数监听器
- * @description 监听同路由下 ID 参数的变化 (例如点击了底部“下一篇”导航)。
- * 触发后重新拉取对应文章的数据并使页面平滑回滚至顶部。
- */
 watch(
   () => route.params.id,
   async (id) => {
     if (typeof id === 'string') {
-      // 容错处理：若 Store 中对应分类列表丢失，则先补偿拉取一次索引
+      showRestorePrompt.value = false
+
       if (!(articleStore.getArticleList(type.value) || []).length) {
         await articleStore.fetchArticleIndex()
       }
@@ -256,32 +303,26 @@ watch(
       await articleStore.fetchArticle(type.value, id)
 
       if (article.value) {
-        window.scrollTo({ top: 0, behavior: 'smooth' })
+        lastSavedPosition = 0
+        setTimeout(() => {
+          checkReadingProgress()
+        }, 500)
       }
     }
   },
   { immediate: false },
 )
 
-/**
- * 魔法 DOM 注入：给标题打上 ID 烙印
- * @description 因为底层的 markdown-it 默认不生成 id，所以我们依靠提取出的 articleToc，
- * 按顺序为真实 DOM 中的 h1-h6 元素挂载对应的 id 属性，从而激活TOC的锚点跳转能力
- */
 watch(
   articleToc,
   async (newToc) => {
-    // 等待 Vue 把 Markdown 渲染到真实 DOM 上
     await nextTick()
 
-    // 找到文章渲染的核心区域
     const contentDom = document.querySelector('.markdown-content')
     if (!contentDom) return
 
-    // 抓取里面所有的标题元素
     const headings = contentDom.querySelectorAll('h1, h2, h3, h4, h5, h6')
 
-    // 按顺序一一对应，打上 ID！
     headings.forEach((heading, index) => {
       if (newToc[index]) {
         heading.id = newToc[index].id
@@ -291,3 +332,98 @@ watch(
   { immediate: true, deep: true },
 )
 </script>
+
+<style scoped>
+.restore-prompt {
+  position: fixed;
+  top: 80px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  padding: 1rem 1.5rem;
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  animation: slideDown 0.3s ease;
+}
+
+.restore-content {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.restore-content i {
+  color: var(--accent-color);
+  font-size: 1.2rem;
+}
+
+.restore-content span {
+  font-size: 0.95rem;
+}
+
+.restore-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.restore-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.5rem 1rem;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  transition: all 0.2s ease;
+}
+
+.restore-btn.confirm {
+  background: var(--accent-color);
+  color: white;
+}
+
+.restore-btn.confirm:hover {
+  background: #0056b3;
+}
+
+.restore-btn.cancel {
+  background: rgba(0, 0, 0, 0.1);
+  color: inherit;
+}
+
+.restore-btn.cancel:hover {
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.slide-down-enter-active,
+.slide-down-leave-active {
+  transition: all 0.3s ease;
+}
+
+.slide-down-enter-from,
+.slide-down-leave-to {
+  opacity: 0;
+  transform: translateX(-50%) translateY(-20px);
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+.dark-theme .restore-btn.cancel {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.dark-theme .restore-btn.cancel:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+</style>

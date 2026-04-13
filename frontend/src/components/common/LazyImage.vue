@@ -1,18 +1,24 @@
-<!-- frontend\src\components\common\LazyImage.vue -->
 <template>
   <div class="lazy-image-container" ref="containerRef" :style="containerStyle">
     <img
+      v-if="shouldLoad"
       :src="currentSrc"
       :alt="alt"
-      :class="[className, { loaded: isLoaded }]"
+      :class="[className, { loaded: isLoaded, 'fade-in': enableFade }]"
       @load="onLoad"
       @error="onError"
     />
-    <div v-if="!isLoaded && !hasError" class="loading-placeholder">
+
+    <div v-if="showSkeleton" class="skeleton-wrapper">
+      <div class="skeleton-shimmer"></div>
+    </div>
+
+    <div v-if="!isLoaded && !hasError && !showSkeleton" class="loading-placeholder">
       <div class="loading-spinner">
         <i class="fas fa-circle-notch fa-spin"></i>
       </div>
     </div>
+
     <div v-if="hasError" class="error-placeholder">
       <i class="fas fa-image"></i>
       <span>加载中喵</span>
@@ -24,24 +30,36 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import type { CSSProperties } from 'vue'
 
-// 定义组件的 props
-const props = defineProps<{
-  src: string
-  alt?: string
-  className?: string
-  containerStyle?: CSSProperties
-}>()
+const props = withDefaults(
+  defineProps<{
+    src: string
+    alt?: string
+    className?: string
+    containerStyle?: CSSProperties
+    showSkeleton?: boolean
+    skeletonColor?: string
+    enableFade?: boolean
+    rootMargin?: string
+    threshold?: number
+  }>(),
+  {
+    showSkeleton: true,
+    skeletonColor: 'rgba(200, 200, 200, 0.3)',
+    enableFade: true,
+    rootMargin: '100px',
+    threshold: 0,
+  }
+)
 
-// 组件内部状态
 const containerRef = ref<HTMLElement | null>(null)
 const currentSrc = ref('')
 const isLoaded = ref(false)
 const hasError = ref(false)
+const shouldLoad = ref(false)
 let observer: IntersectionObserver | null = null
 let retryCount = 0
 const MAX_RETRIES = 3
 
-// 图片加载成功处理
 const onLoad = () => {
   requestAnimationFrame(() => {
     isLoaded.value = true
@@ -49,25 +67,23 @@ const onLoad = () => {
   })
 }
 
-// 图片加载失败处理
 const onError = () => {
   hasError.value = true
   if (retryCount < MAX_RETRIES) {
     retryCount++
     setTimeout(() => {
-      // 重试加载
       currentSrc.value = props.src + '?retry=' + retryCount
     }, 1000 * retryCount)
   }
 }
 
-// 设置 Intersection Observer 以实现懒加载
 const setupIntersectionObserver = () => {
   if (!containerRef.value) return
 
   observer = new IntersectionObserver(
     (entries) => {
       if (entries[0].isIntersecting) {
+        shouldLoad.value = true
         const img = new Image()
         img.onload = () => {
           currentSrc.value = props.src
@@ -79,20 +95,18 @@ const setupIntersectionObserver = () => {
       }
     },
     {
-      rootMargin: '100px',
-      threshold: 0,
-    },
+      rootMargin: props.rootMargin,
+      threshold: props.threshold,
+    }
   )
 
   observer.observe(containerRef.value)
 }
 
-// 组件挂载和卸载时的处理
 onMounted(() => {
   setupIntersectionObserver()
 })
 
-// 组件卸载时清理 Intersection Observer
 onUnmounted(() => {
   if (observer) {
     observer.disconnect()
@@ -112,14 +126,57 @@ onUnmounted(() => {
 
 img {
   opacity: 0;
-  transition: opacity 0.3s ease;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  transition: opacity 0.3s ease;
 }
 
 img.loaded {
   opacity: 1;
+}
+
+img.fade-in {
+  animation: fadeIn 0.4s ease forwards;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    filter: blur(5px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+.skeleton-wrapper {
+  position: absolute;
+  inset: 0;
+  background: v-bind(skeletonColor);
+  overflow: hidden;
+}
+
+.skeleton-shimmer {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.4) 50%,
+    transparent 100%
+  );
+  animation: shimmer 1.5s infinite;
+}
+
+@keyframes shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
 }
 
 .loading-placeholder,
@@ -138,12 +195,12 @@ img.loaded {
 .error-placeholder i {
   font-size: 2rem;
   color: var(--accent-color);
-  opacity: 0.6; /* 降低不透明度 */
+  opacity: 0.6;
 }
 
 .error-placeholder {
-  color: var(--accent-color); /* 使用主题色替换红色 */
-  background: rgba(255, 255, 255, 0.1); /* 添加柔和背景 */
+  color: var(--accent-color);
+  background: rgba(255, 255, 255, 0.1);
   backdrop-filter: blur(2px);
 }
 
@@ -156,8 +213,20 @@ img.loaded {
   opacity: 0.8;
 }
 
-/* 深色主题适配 */
 .dark-theme .error-placeholder {
   background: rgba(0, 0, 0, 0.1);
+}
+
+.dark-theme .skeleton-wrapper {
+  background: rgba(50, 50, 50, 0.3);
+}
+
+.dark-theme .skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.15) 50%,
+    transparent 100%
+  );
 }
 </style>
