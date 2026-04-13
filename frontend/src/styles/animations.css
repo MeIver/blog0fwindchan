@@ -1,0 +1,428 @@
+/* frontend/src/styles/animations.css */
+
+/* =========================================
+   1. 页面路由过渡动画
+   ========================================= */
+
+/* 淡入淡出 */
+.fade-enter-active,
+.fade-leave-active {
+  transition:
+    opacity var(--page-transition-duration, 0.4s) var(--page-transition-timing, cubic-bezier(0.25, 0.46, 0.45, 0.94)),
+    filter var(--page-transition-duration, 0.4s) var(--page-transition-timing, cubic-bezier(0.25, 0.46, 0.45, 0.94));
+  will-change: opacity, filter;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+  filter: blur(15px);
+}
+
+/* 向左滑动 */
+.slide-left-enter-active,
+.slide-left-leave-active {
+  transition:
+    transform var(--page-transition-duration, 0.4s) var(--page-transition-timing, cubic-bezier(0.25, 0.46, 0.45, 0.94)),
+    opacity var(--page-transition-duration, 0.4s) var(--page-transition-timing, cubic-bezier(0.25, 0.46, 0.45, 0.94)),
+    filter var(--page-transition-duration, 0.4s) var(--page-transition-timing, cubic-bezier(0.25, 0.46, 0.45, 0.94));
+  will-change: transform, opacity, filter;
+}
+
+.slide-left-enter-from {
+  opacity: 0;
+  transform: translateX(30px);
+  filter: blur(15px);
+}
+
+.slide-left-leave-to {
+  opacity: 0;
+  transform: translateX(-30px);
+  filter: blur(15px);
+}
+
+/* 向右滑动 */
+.slide-right-enter-active,
+.slide-right-leave-active {
+  transition:
+    transform var(--page-transition-duration, 0.4s) var(--page-transition-timing, cubic-bezier(0.25, 0.46, 0.45, 0.94)),
+    opacity var(--page-transition-duration, 0.4s) var(--page-transition-timing, cubic-bezier(0.25, 0.46, 0.45, 0.94)),
+    filter var(--page-transition-duration, 0.4s) var(--page-transition-timing, cubic-bezier(0.25, 0.46, 0.45, 0.94));
+  will-change: transform, opacity, filter;
+}
+
+.slide-right-enter-from {
+  opacity: 0;
+  transform: translateX(-30px);
+  filter: blur(15px);
+}
+
+.slide-right-leave-to {
+  opacity: 0;
+  transform: translateX(30px);
+  filter: blur(15px);
+}
+
+/* 向上滑动 */
+.slide-up-enter-active,
+.slide-up-leave-active {
+  transition:
+    transform var(--page-transition-duration, 0.4s) var(--page-transition-timing, cubic-bezier(0.25, 0.46, 0.45, 0.94)),
+    opacity var(--page-transition-duration, 0.4s) var(--page-transition-timing, cubic-bezier(0.25, 0.46, 0.45, 0.94));
+  will-change: transform, opacity;
+}
+
+.slide-up-enter-from {
+  opacity: 0;
+  transform: translateY(30px);
+}
+
+.slide-up-leave-to {
+  opacity: 0;
+  transform: translateY(-30px);
+}
+
+/* 向下滑动 */
+.slide-down-enter-active,
+.slide-down-leave-active {
+  transition:
+    transform var(--page-transition-duration, 0.4s) var(--page-transition-timing, cubic-bezier(0.25, 0.46, 0.45, 0.94)),
+    opacity var(--page-transition-duration, 0.4s) var(--page-transition-timing, cubic-bezier(0.25, 0.46, 0.45, 0.94));
+  will-change: transform, opacity;
+}
+
+.slide-down-enter-from {
+  opacity: 0;
+  transform: translateY(-30px);
+}
+
+.slide-down-leave-to {
+  opacity: 0;
+  transform: translateY(30px);
+}
+
+/* 缩放过渡 */
+.scale-enter-active,
+.scale-leave-active {
+  transition:
+    transform var(--page-transition-duration, 0.4s) var(--page-transition-timing, cubic-bezier(0.25, 0.46, 0.45, 0.94)),
+    opacity var(--page-transition-duration, 0.4s) var(--page-transition-timing, cubic-bezier(0.25, 0.46, 0.45, 0.94));
+  will-change: transform, opacity;
+}
+
+.scale-enter-from {
+  opacity: 0;
+  transform: scale(0.95);
+}
+
+.scale-leave-to {
+  opacity: 0;
+  transform: scale(1.05);
+}
+
+/* =========================================
+   2. 元素进入动画类
+   ========================================= */
+
+/* 基础进入动画 */
+.animate-enter {
+  animation: animate-enter var(--enter-duration, 0.6s) var(--enter-timing, cubic-bezier(0.25, 0.46, 0.45, 0.94)) forwards;
+}
+
+@keyframes animate-enter {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 淡入 */
+.animate-fade-in {
+  animation: animate-fade-in var(--enter-duration, 0.6s) var(--enter-timing, ease-out) forwards;
+}
+
+@keyframes animate-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 从下方滑入 */
+.animate-slide-up {
+  animation: animate-slide-up var(--enter-duration, 0.6s) var(--enter-timing, cubic-bezier(0.25, 0.46, 0.45, 0.94)) forwards;
+}
+
+@keyframes animate-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 从上方滑入 */
+.animate-slide-down {
+  animation: animate-slide-down var(--enter-duration, 0.6s) var(--enter-timing, cubic-bezier(0.25, 0.46, 0.45, 0.94)) forwards;
+}
+
+@keyframes animate-slide-down {
+  from {
+    opacity: 0;
+    transform: translateY(-40px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 从左方滑入 */
+.animate-slide-left {
+  animation: animate-slide-left var(--enter-duration, 0.6s) var(--enter-timing, cubic-bezier(0.25, 0.46, 0.45, 0.94)) forwards;
+}
+
+@keyframes animate-slide-left {
+  from {
+    opacity: 0;
+    transform: translateX(-40px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* 从右方滑入 */
+.animate-slide-right {
+  animation: animate-slide-right var(--enter-duration, 0.6s) var(--enter-timing, cubic-bezier(0.25, 0.46, 0.45, 0.94)) forwards;
+}
+
+@keyframes animate-slide-right {
+  from {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* 缩放进入 */
+.animate-scale {
+  animation: animate-scale var(--enter-duration, 0.6s) var(--enter-timing, cubic-bezier(0.34, 1.56, 0.64, 1)) forwards;
+}
+
+@keyframes animate-scale {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* 弹跳进入 */
+.animate-bounce {
+  animation: animate-bounce var(--enter-duration, 0.8s) var(--enter-timing, cubic-bezier(0.68, -0.55, 0.265, 1.55)) forwards;
+}
+
+@keyframes animate-bounce {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+  70% {
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* 翻转进入 */
+.animate-flip {
+  animation: animate-flip var(--enter-duration, 0.6s) var(--enter-timing, ease-out) forwards;
+  backface-visibility: hidden;
+}
+
+@keyframes animate-flip {
+  from {
+    opacity: 0;
+    transform: perspective(400px) rotateY(90deg);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(400px) rotateY(0);
+  }
+}
+
+/* =========================================
+   3. 延迟动画（用于列表项）
+   ========================================= */
+
+.animate-delay-1 { animation-delay: 0.1s; }
+.animate-delay-2 { animation-delay: 0.2s; }
+.animate-delay-3 { animation-delay: 0.3s; }
+.animate-delay-4 { animation-delay: 0.4s; }
+.animate-delay-5 { animation-delay: 0.5s; }
+.animate-delay-6 { animation-delay: 0.6s; }
+.animate-delay-7 { animation-delay: 0.7s; }
+.animate-delay-8 { animation-delay: 0.8s; }
+.animate-delay-9 { animation-delay: 0.9s; }
+.animate-delay-10 { animation-delay: 1s; }
+
+/* =========================================
+   4. 悬停动画
+   ========================================= */
+
+.hover-lift {
+  transition: transform 0.3s var(--enter-timing, cubic-bezier(0.25, 0.46, 0.45, 0.94)),
+              box-shadow 0.3s var(--enter-timing, cubic-bezier(0.25, 0.46, 0.45, 0.94));
+}
+
+.hover-lift:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+}
+
+.hover-scale {
+  transition: transform 0.3s var(--enter-timing, cubic-bezier(0.25, 0.46, 0.45, 0.94));
+}
+
+.hover-scale:hover {
+  transform: scale(1.05);
+}
+
+.hover-rotate {
+  transition: transform 0.3s var(--enter-timing, cubic-bezier(0.25, 0.46, 0.45, 0.94));
+}
+
+.hover-rotate:hover {
+  transform: rotate(5deg);
+}
+
+/* =========================================
+   5. 脉冲和闪烁动画
+   ========================================= */
+
+.animate-pulse {
+  animation: animate-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes animate-pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.animate-bounce-slow {
+  animation: animate-bounce-slow 2s ease-in-out infinite;
+}
+
+@keyframes animate-bounce-slow {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+.animate-shake {
+  animation: animate-shake 0.5s ease-in-out;
+}
+
+@keyframes animate-shake {
+  0%, 100% { transform: translateX(0); }
+  10%, 30%, 50%, 70%, 90% { transform: translateX(-5px); }
+  20%, 40%, 60%, 80% { transform: translateX(5px); }
+}
+
+/* =========================================
+   6. 玻璃拟态特殊动画
+   ========================================= */
+
+.glass-shine {
+  position: relative;
+  overflow: hidden;
+}
+
+.glass-shine::after {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: linear-gradient(
+    to right,
+    transparent 0%,
+    rgba(255, 255, 255, 0.1) 50%,
+    transparent 100%
+  );
+  transform: rotate(30deg) translateX(-100%);
+  transition: transform 0.6s;
+}
+
+.glass-shine:hover::after {
+  transform: rotate(30deg) translateX(100%);
+}
+
+/* =========================================
+   7. 滚动触发动画基础类
+   ========================================= */
+
+.scroll-animate {
+  opacity: 0;
+  transform: translateY(30px);
+  transition:
+    opacity var(--scroll-animate-duration, 0.6s) var(--scroll-animate-timing, ease-out),
+    transform var(--scroll-animate-duration, 0.6s) var(--scroll-animate-timing, ease-out);
+}
+
+.scroll-animate.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* =========================================
+   8. 性能优化
+   ========================================= */
+
+/* 启用 GPU 加速 */
+.gpu-accelerated {
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  perspective: 1000px;
+}
+
+/* 减少动画偏好 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
