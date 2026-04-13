@@ -36,7 +36,14 @@ from sqlalchemy.orm import Mapped, mapped_column
 load_dotenv()
 
 # 创建 Flask 应用实例
-app = Flask(__name__)
+import os
+docker_static = 'C:/app/repo/frontend/dist'
+if os.path.exists(docker_static):
+    static_path = docker_static
+else:
+    basedir = os.path.dirname(os.path.abspath(__file__))
+    static_path = os.path.join(basedir, '..', 'frontend', 'dist')
+app = Flask(__name__, static_folder=static_path, static_url_path='/')
 
 # 开启跨域支持（允许来自前端的跨域请求）
 CORS(app)
@@ -433,10 +440,23 @@ def upload_file():
 # region 🚀公开 API 接口
 # ==========================================
 
+def get_index_path():
+    import os
+    docker_path = r'C:\app\repo\frontend\dist\index.html'
+    if os.path.exists(docker_path):
+        return docker_path
+    basedir = os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(basedir, '..', 'frontend', 'dist', 'index.html')
+
 @app.route("/")
-def hello() -> str:
-    """基础健康检查路由：用于确认后端服务运行中。"""
-    return "Hello! Blog Backend is running."
+def index():
+    with open(get_index_path(), 'r', encoding='utf-8') as f:
+        return f.read()
+
+@app.errorhandler(404)
+def not_found(e):
+    with open(get_index_path(), 'r', encoding='utf-8') as f:
+        return f.read()
 
 
 @app.route("/api/articles/index")
@@ -1138,4 +1158,4 @@ if __name__ == "__main__":
         # 2. 初始化默认分类数据
         init_default_data()
         
-    app.run(debug=True, port=5000)
+    app.run(host='0.0.0.0', debug=True, port=5000)
