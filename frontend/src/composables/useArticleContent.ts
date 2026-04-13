@@ -1,6 +1,7 @@
 // frontend\src\composables\useArticleContent.ts
-import { ref, onMounted, onUnmounted } from 'vue'
+import { computed } from 'vue'
 import VueMarkdown from 'vue-markdown-render'
+import { useSettingsStore } from '@/views/stores/useSettingsStore'
 
 export interface MarkdownOptions {
   linkify: boolean
@@ -13,7 +14,9 @@ export interface MarkdownOptions {
 export { VueMarkdown }
 
 export function useArticleContent() {
-  const isDarkTheme = ref(false)
+  const settingsStore = useSettingsStore()
+
+  const isDarkTheme = computed(() => settingsStore.theme.isDark)
 
   // Markdown渲染配置
   const markdownOptions: MarkdownOptions = {
@@ -21,35 +24,6 @@ export function useArticleContent() {
     typographer: true,
     html: true,
   }
-
-  // 已删除 loadContent 方法，因为现在内容由 Store 直接提供字符串
-
-  // 监听主题变化
-  onMounted(() => {
-    // 初始检查
-    const layout = document.querySelector('.main-layout')
-    isDarkTheme.value = layout?.classList.contains('dark-theme') || false
-
-    const observer = new MutationObserver((mutations) => {
-      mutations.forEach((mutation) => {
-        if (mutation.attributeName === 'class') {
-          const el = mutation.target as HTMLElement
-          isDarkTheme.value = el.classList.contains('dark-theme')
-        }
-      })
-    })
-
-    if (layout) {
-      observer.observe(layout, {
-        attributes: true,
-        attributeFilter: ['class'],
-      })
-    }
-
-    onUnmounted(() => {
-      observer.disconnect()
-    })
-  })
 
   // 格式化日期
   const formatDate = (dateString: string) => {

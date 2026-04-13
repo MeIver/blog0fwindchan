@@ -153,6 +153,7 @@ import { useThrottledScrollHandler } from '@/composables/useThrottledScrollHandl
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useToast } from '@/composables/useToast'
 import { useRoute } from 'vue-router'
+import { useSettingsStore } from '@/views/stores/useSettingsStore'
 
 import TypeWriter from '@/components/common/TypeWriter.vue'
 import ReflectionLayer from './ReflectionLayer.vue'
@@ -168,6 +169,7 @@ const darkWallpaper = '/assets/images/dark-theme-wallpaper.webp'
 const navExpanded = ref(false)
 
 const { notify } = useToast()
+const settingsStore = useSettingsStore()
 
 // 当前页面标题
 const route = useRoute()
@@ -175,8 +177,8 @@ const currentLocation = computed<string>(() => {
   return (route.meta?.title as string) || '首页'
 })
 
-// 主题状态
-const isDarkTheme = ref(false)
+// 主题状态 - 直接使用 store
+const isDarkTheme = computed(() => settingsStore.theme.isDark)
 
 // 壁纸样式计算属性
 const wallpaperStyle = computed(() => ({
@@ -186,21 +188,19 @@ const wallpaperStyle = computed(() => ({
   willChange: 'transform',
 }))
 
-// 壁纸切换函数
+// 壁纸切换函数 - 使用 store 方法
 const toggleWallpaper = () => {
-  isDarkTheme.value = !isDarkTheme.value
-  localStorage.setItem('theme', isDarkTheme.value ? 'dark' : 'light')
+  settingsStore.toggleTheme()
 
   notify({
-    message: `已切换到${isDarkTheme.value ? '暗色' : '亮色'}主题了哦(/≧▽≦)/`,
+    message: `已切换到${settingsStore.theme.isDark ? '暗色' : '亮色'}主题了哦(/≧▽≦)/`,
     type: 'success',
   })
 }
 
-// 初始化主题
+// 初始化主题和设置
 onMounted(() => {
-  const savedTheme = localStorage.getItem('theme')
-  isDarkTheme.value = savedTheme === 'dark'
+  settingsStore.loadSettings()
 })
 
 // 移动端状态控制

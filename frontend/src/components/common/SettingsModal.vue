@@ -25,6 +25,89 @@
 
       <!-- 中间滚动区域 -->
       <div class="settings-scroll-area" ref="scrollContainer">
+        <!-- 分组 0: 主题设置 -->
+        <section id="section-theme" class="settings-group">
+          <div class="group-title">主题设置 (Theme)</div>
+
+          <div class="setting-row">
+            <div class="row-label">
+              <span>主题模式</span>
+              <small>选择亮色/暗色，或跟随系统自动切换~</small>
+            </div>
+            <select class="modal-select" v-model="themeSettings.mode">
+              <option value="system">🎨 跟随系统</option>
+              <option value="light">☀️ 亮色模式</option>
+              <option value="dark">🌙 暗色模式</option>
+            </select>
+          </div>
+
+          <div class="setting-row">
+            <div class="row-label">
+              <span>当前状态</span>
+              <small>点击侧边栏的月亮/太阳图标也可以快速切换哦</small>
+            </div>
+            <div class="theme-preview">
+              <div class="theme-preview-item" :class="{ active: settingsStore.theme.isDark }">
+                <i class="fas" :class="settingsStore.theme.isDark ? 'fa-moon' : 'fa-sun'"></i>
+                <span>{{ settingsStore.theme.isDark ? '深色' : '浅色' }}</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div class="divider"></div>
+
+        <!-- 分组 1: 首页布局 -->
+        <section id="section-layout" class="settings-group">
+          <div class="group-title">首页布局 (Home Layout)</div>
+
+          <div class="sub-group-label">模块显示开关</div>
+
+          <div
+            v-for="sectionKey in (Object.keys(homeLayoutSettings.sections) as HomeSection[])"
+            :key="sectionKey"
+            class="setting-row"
+          >
+            <div class="row-label">
+              <span>
+                <i :class="sectionLabels[sectionKey].icon"></i>
+                &nbsp;{{ sectionLabels[sectionKey].name }}
+              </span>
+              <small>控制首页是否显示该模块</small>
+            </div>
+            <button
+              class="toggle-switch"
+              :class="{ active: homeLayoutSettings.sections[sectionKey].enabled }"
+              @click="
+                homeLayoutSettings.sections[sectionKey].enabled =
+                  !homeLayoutSettings.sections[sectionKey].enabled
+              "
+            >
+              <div class="toggle-knob"></div>
+            </button>
+          </div>
+
+          <div class="divider-dashed"></div>
+
+          <div class="sub-group-label">动画效果</div>
+
+          <div class="setting-row">
+            <div class="row-label">
+              <span>启用入场动画</span>
+              <small>关闭后卡片将直接显示，节省性能</small>
+            </div>
+            <button
+              class="toggle-switch"
+              :class="{ active: homeLayoutSettings.animationEnabled }"
+              @click="homeLayoutSettings.animationEnabled = !homeLayoutSettings.animationEnabled"
+            >
+              <div class="toggle-knob"></div>
+            </button>
+          </div>
+        </section>
+
+        <div class="divider"></div>
+
         <!-- 分组 A: 视觉特效（包含粒子与打字机） -->
         <section id="section-visual-effects" class="settings-group">
           <div class="group-title">视觉特效 (Visual Effects)</div>
@@ -289,7 +372,7 @@
 
 <script setup lang="ts">
 import { reactive, ref, computed } from 'vue'
-import { useSettingsStore } from '@/views/stores/useSettingsStore'
+import { useSettingsStore, type HomeSection } from '@/views/stores/useSettingsStore'
 import { useGlobalModalStore } from '@/views/stores/globalModalStore'
 import { useAdminStore } from '@/views/stores/adminStore'
 import { useToast } from '@/composables/useToast'
@@ -304,17 +387,28 @@ const { confirm, notify } = useToast()
 const isAdmin = computed(() => adminStore.isAuthenticated)
 
 // 响应式绑定 Store 中的数据
+const themeSettings = reactive({ mode: settingsStore.theme.mode })
+const homeLayoutSettings = reactive({ ...settingsStore.homeLayout })
 const settings = reactive({ ...settingsStore.typeWriter })
 const particleSettings = reactive({ ...settingsStore.particles })
 const paginationSettings = reactive({ ...settingsStore.pagination })
 const toastSettings = reactive({ ...settingsStore.toast })
 
+const sectionLabels: Record<string, { name: string; icon: string }> = {
+  hero: { name: '个人信息区', icon: 'fas fa-user' },
+  dynamic: { name: '最新动态区', icon: 'fas fa-bolt' },
+  portal: { name: '快捷导航区', icon: 'fas fa-compass' },
+  stats: { name: '统计看板区', icon: 'fas fa-chart-line' },
+}
+
 const tabs = [
+  { id: 'section-theme', name: '主题设置', icon: 'fas fa-palette' },
+  { id: 'section-layout', name: '首页布局', icon: 'fas fa-th-large' },
   { id: 'section-visual-effects', name: '视觉特效', icon: 'fas fa-wand-magic-sparkles' },
   { id: 'section-toast', name: '消息通知', icon: 'fas fa-bell' },
   { id: 'section-display', name: '分页容量', icon: 'fas fa-th-list' },
 ]
-const activeTab = ref('section-visual-effects')
+const activeTab = ref('section-theme')
 const scrollContainer = ref<HTMLElement | null>(null)
 
 // 滚动逻辑
@@ -334,6 +428,8 @@ const scrollToSection = (id: string) => {
 
 // 保存逻辑
 const save = () => {
+  settingsStore.setThemeMode(themeSettings.mode)
+  settingsStore.setHomeLayoutSettings(homeLayoutSettings)
   settingsStore.setTypeWriterSettings(settings)
   settingsStore.setParticleSettings(particleSettings)
   settingsStore.setPaginationSettings(paginationSettings)
@@ -356,12 +452,16 @@ const reset = async () => {
 
   if (!isConfirmed) return
 
+  settingsStore.resetThemeSettings()
+  settingsStore.resetHomeLayoutSettings()
   settingsStore.resetTypeWriterSettings()
   settingsStore.resetParticleSettings()
   settingsStore.resetPaginationSettings()
   settingsStore.resetToastSettings()
 
   // 重新同步本地 reactive 数据
+  themeSettings.mode = settingsStore.theme.mode
+  Object.assign(homeLayoutSettings, settingsStore.homeLayout)
   Object.assign(settings, settingsStore.typeWriter)
   Object.assign(particleSettings, settingsStore.particles)
   Object.assign(paginationSettings, settingsStore.pagination)
@@ -525,5 +625,32 @@ const reset = async () => {
   padding: 4px;
   border: 1px solid rgba(0, 0, 0, 0.1);
   border-radius: 4px;
+}
+
+.theme-preview {
+  display: flex;
+  gap: 1rem;
+}
+
+.theme-preview-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  background: rgba(0, 119, 255, 0.1);
+  border: 1px solid rgba(0, 119, 255, 0.2);
+  transition: all 0.3s ease;
+}
+
+.theme-preview-item.active {
+  background: rgba(0, 119, 255, 0.3);
+  border-color: rgba(0, 119, 255, 0.5);
+  box-shadow: 0 0 10px rgba(0, 119, 255, 0.2);
+}
+
+.theme-preview-item i {
+  font-size: 1.2rem;
+  color: var(--accent-color);
 }
 </style>
