@@ -109,8 +109,9 @@ const { notify } = useToast()
 // 1. 文章内容基础渲染工具
 const { isDarkTheme, formatDate, markdownOptions: baseMarkdownOptions } = useArticleContent()
 
-// 2. 全局二合一进度条状态池 (涵盖打字进度与阅读进度)
-const { globalProgress, isTypingMode, showProgress } = useReadingProgress()
+// 1. 全局二合一进度条状态池 (涵盖打字进度与阅读进度)
+const { globalProgress, isTypingMode, showProgress, saveReadingProgress, restoreReadingPosition } =
+  useReadingProgress()
 
 // 3. 代码高亮配置插件
 const { codeHighlightOptions } = useCodeHighlight()
@@ -222,9 +223,13 @@ onMounted(async () => {
   // 2. 依据路由 ID 拉取目标文章全文
   if (typeof route.params.id === 'string') {
     await articleStore.fetchArticle(type.value, route.params.id as string)
-    // 内容加载完毕后，平滑滚动至顶部，提供清爽的阅读起点
+
+    // 尝试恢复阅读进度，如果没有或用户取消，则滚动到顶部
     if (article.value) {
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      const restored = await restoreReadingPosition(route.params.id as string, article.value.title)
+      if (!restored) {
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+      }
     }
   }
 
@@ -234,6 +239,11 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  // 离开前保存阅读进度
+  if (typeof route.params.id === 'string') {
+    saveReadingProgress(route.params.id as string, article.value?.title)
+  }
+
   // 离开当前文章详情页时，卸载进度条 UI 并移除事件监听，防止内存泄露与状态污染
   showProgress.value = false
   window.removeEventListener('scroll', handleReadingScroll)
@@ -242,11 +252,16 @@ onUnmounted(() => {
 /**
  * 路由参数监听器
  * @description 监听同路由下 ID 参数的变化 (例如点击了底部“下一篇”导航)。
- * 触发后重新拉取对应文章的数据并使页面平滑回滚至顶部。
+ * 触发后保存旧文章进度，拉取新文章数据并尝试恢复阅读进度。
  */
 watch(
   () => route.params.id,
-  async (id) => {
+  async (id, oldId) => {
+    // 先保存上一篇文章的进度
+    if (typeof oldId === 'string') {
+      saveReadingProgress(oldId as string, article.value?.title)
+    }
+
     if (typeof id === 'string') {
       // 容错处理：若 Store 中对应分类列表丢失，则先补偿拉取一次索引
       if (!(articleStore.getArticleList(type.value) || []).length) {
@@ -255,8 +270,12 @@ watch(
 
       await articleStore.fetchArticle(type.value, id)
 
+      // 尝试恢复新文章的阅读进度
       if (article.value) {
-        window.scrollTo({ top: 0, behavior: 'smooth' })
+        const restored = await restoreReadingPosition(id, article.value.title)
+        if (!restored) {
+          window.scrollTo({ top: 0, behavior: 'smooth' })
+        }
       }
     }
   },

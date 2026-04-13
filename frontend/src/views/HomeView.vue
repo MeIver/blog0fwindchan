@@ -2,7 +2,7 @@
 <template>
   <div class="home-dashboard">
     <!-- Hero: 个人信息展示区 -->
-    <section class="hero-section glass-container">
+    <section v-if="showHero" class="hero-section glass-container">
       <div class="hero-content">
         <!-- 左侧：头像（点击翻转显示二维码）+ 状态 -->
         <div class="profile-group">
@@ -63,15 +63,17 @@
     </section>
 
     <!-- B区: Dynamic Stream (动态内容) -->
-    <section class="dynamic-section">
+    <section v-if="showDynamic" class="dynamic-section">
       <h2 class="section-title"><i class="fas fa-bolt"></i> 最新动态</h2>
 
       <div class="dynamic-grid">
         <!-- 1. 最新文章卡片 (2篇) -->
         <div
-          v-for="article in latestArticles"
+          v-for="(article, index) in latestArticles"
           :key="article.id"
-          class="dynamic-card article-card glass-container"
+          class="dynamic-card article-card glass-container stagger-item"
+          :style="animationEnabled ? getDynamicCardStyle(index) : ''"
+          :ref="(el) => el && animationEnabled && setDynamicCardRef(el)"
           @click="navigateToArticle(article)"
         >
           <div class="card-badge">New Article</div>
@@ -91,7 +93,9 @@
         <!-- 2. 最新画作卡片 (1幅) -->
         <div
           v-if="latestArtwork"
-          class="dynamic-card artwork-card glass-container"
+          class="dynamic-card artwork-card glass-container stagger-item"
+          :style="animationEnabled ? getDynamicCardStyle(2) : ''"
+          :ref="(el) => el && animationEnabled && setDynamicCardRef(el)"
           @click="navigateToGallery"
         >
           <div class="card-badge">New Art</div>
@@ -125,14 +129,16 @@
     </section>
 
     <!-- C区: Navigation Portals (传送门) -->
-    <section class="portal-section">
+    <section v-if="showPortal" class="portal-section">
       <h2 class="section-title"><i class="fas fa-compass"></i> 快捷导航</h2>
 
       <div class="portal-grid">
         <div
-          v-for="item in features"
+          v-for="(item, index) in features"
           :key="item.title"
-          class="portal-card glass-container"
+          class="portal-card glass-container stagger-item"
+          :style="animationEnabled ? getPortalCardStyle(index) : ''"
+          :ref="(el) => el && animationEnabled && setPortalCardRef(el)"
           @click="navigateToFeature(item.route)"
         >
           <div class="portal-icon">
@@ -149,7 +155,7 @@
     </section>
 
     <!-- D区: Stats & Plans (轨迹与未来awa) -->
-    <section class="stats-plan-section">
+    <section v-if="showStats" class="stats-plan-section">
       <h2 class="section-title"><i class="fas fa-chart-line"></i> 轨迹与未来</h2>
       <div class="stats-grid">
         <ContributionHeatmap class="glass-container heatmap-container" />
@@ -162,13 +168,44 @@
 <script setup lang="ts">
 import { useArticleStore, type ArticleSummary } from '@/views/stores/articleStore'
 import { useArtworkStore } from '@/views/stores/artworkStore'
+import { useSettingsStore } from '@/views/stores/useSettingsStore'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { useStaggerAnimation } from '@/composables/useStaggerAnimation'
 
 import ContributionHeatmap from '@/components/home/ContributionHeatmap.vue'
 import TypeWriter from '@/components/common/TypeWriter.vue'
 import LazyImage from '@/components/common/LazyImage.vue'
 import PlanBoard from '@/components/home/PlanBoard.vue'
+
+const settingsStore = useSettingsStore()
+
+// 动画启用控制
+const animationEnabled = computed(() => settingsStore.homeLayout.animationEnabled)
+
+// 动态卡片的 stagger 入场动画
+const { getItemStyle: getDynamicCardStyle, setItemRef: setDynamicCardRef } =
+  useStaggerAnimation({
+    animation: 'slideUp',
+    delay: 100,
+    startDelay: animationEnabled.value ? 400 : 0,
+    duration: animationEnabled.value ? 700 : 1,
+  })
+
+// 门户卡片的 stagger 入场动画
+const { getItemStyle: getPortalCardStyle, setItemRef: setPortalCardRef } =
+  useStaggerAnimation({
+    animation: 'scale',
+    delay: animationEnabled.value ? 90 : 0,
+    startDelay: animationEnabled.value ? 700 : 0,
+    duration: animationEnabled.value ? 600 : 1,
+  })
+
+// 布局模块显示控制
+const showHero = computed(() => settingsStore.homeLayout.sections.hero.enabled)
+const showDynamic = computed(() => settingsStore.homeLayout.sections.dynamic.enabled)
+const showPortal = computed(() => settingsStore.homeLayout.sections.portal.enabled)
+const showStats = computed(() => settingsStore.homeLayout.sections.stats.enabled)
 
 // --- 资源路径 ---
 const avatarUrl = '/assets/images/logo.webp'
