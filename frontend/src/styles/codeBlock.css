@@ -1,0 +1,291 @@
+/* frontend\src\styles\codeBlock.css */
+
+/* 暗色主题适配 */
+.dark-theme .markdown-content pre {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.dark-theme .markdown-content :not(pre) > code {
+  background: rgba(0, 119, 255, 0.15);
+}
+
+/* 代码块滚动条美化 */
+.markdown-content pre::-webkit-scrollbar {
+  height: 6px;
+}
+
+.markdown-content pre::-webkit-scrollbar-thumb {
+  background: rgba(0, 119, 255, 0.3);
+  border-radius: 3px;
+}
+
+.markdown-content pre::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 3px;
+}
+
+/* 代码字体 */
+.markdown-content code {
+  font-family: 'JetBrainsMono', 'Fira Mono', 'Consolas', monospace;
+  font-size: 0.9em;
+  line-height: 1.6;
+  letter-spacing: -0.5px;
+}
+
+/* 语法高亮色彩方案 - 更柔和的色调 */
+.markdown-content .hljs-keyword,
+.markdown-content .hljs-tag {
+  color: #7eb6ff;
+}
+
+.markdown-content .hljs-string {
+  color: #98c379;
+}
+
+.markdown-content .hljs-function {
+  color: #61afef;
+}
+
+.markdown-content .hljs-number {
+  color: #e5c07b;
+}
+
+.markdown-content .hljs-comment {
+  color: #7f848e;
+  font-style: italic;
+}
+
+/* 暗色主题语法高亮 */
+.dark-theme .markdown-content .hljs-keyword,
+.dark-theme .markdown-content .hljs-tag {
+  color: #79b8ff;
+}
+
+.dark-theme .markdown-content .hljs-string {
+  color: #85e89d;
+}
+
+.dark-theme .markdown-content .hljs-comment {
+  color: #959da5;
+}
+
+/* =========================================
+   代码块整体布局
+   ========================================= */
+/* 清除默认套上的壳子 */
+.markdown-content pre {
+  background: transparent !important;
+  padding: 5px !important;
+  margin: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+.markdown-content pre > code {
+  background: transparent !important;
+  padding: 0 !important;
+  display: block;
+}
+
+/* 外层卡片容器 */
+.code-block-wrapper {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  border-radius: 8px;
+  overflow: hidden; /* 保证圆角不被内部元素破坏 */
+  background: rgba(0, 0, 0, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+/* 顶部标题栏 */
+.code-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.6rem 1rem;
+  background: rgba(0, 119, 255, 0.15);
+  border-bottom: 1px solid rgba(0, 119, 255, 0.1);
+}
+
+/* 语言标识 */
+.code-header .code-lang {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(#0077ff);
+  letter-spacing: 0.5px;
+  font-family: 'JetBrainsMono', 'Fira Mono', 'Consolas', monospace;
+}
+
+/* 复制按钮 */
+.code-copy-btn {
+  position: relative;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 8px;
+  border-radius: 4px;
+  min-width: 76px;
+  min-height: 28px;
+  overflow: hidden;
+  font-family: inherit;
+  transition: background 0.2s ease;
+}
+
+.code-copy-btn:hover {
+  background: rgba(0, 119, 255, 0.1);
+}
+
+/* 内部状态容器（绝对定位重叠） */
+.btn-content {
+  display: flex;
+  align-items: center;
+  gap: 0px;
+  position: absolute;
+  transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+
+.default-content {
+  opacity: 1;
+  transform: translateY(0);
+  color: #7f848e;
+}
+
+.code-copy-btn:hover .default-content {
+  color: #0077ff;
+}
+
+/* 成功绿字，初始状态躲在下方 */
+.success-content {
+  display: none;
+  transform: translateY(-12px);
+}
+
+/* 当 JS 赋予 .copied 类名时，触发动画 */
+.code-copy-btn.copied {
+  background: none;
+  cursor: default;
+}
+
+.code-copy-btn.copied .default-content {
+  opacity: 0;
+  transform: translateY(-12px); /* 原文字滑上去 */
+}
+
+.code-copy-btn.copied .success-content {
+  display: inline-block;
+  transform: translateY(0); /* 绿字滑上来 */
+  color: #4cd137;
+}
+
+/* 暗色主题适配 */
+.dark-theme .code-block-wrapper {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.dark-theme .code-header {
+  background: rgba(0, 119, 255, 0.1);
+  border-bottom: 1px solid rgba(0, 119, 255, 0.05);
+}
+
+.dark-theme .code-header .code-lang {
+  color: #40a9ff;
+}
+
+/* 行内代码块样式 */
+.markdown-content :not(pre) > code {
+  display: inline-block;
+  padding: 0.15em 0.5em;
+  margin: 0 0.1em;
+  font-size: 0.8em;
+  background: rgba(0, 119, 255, 0.08);
+  color: #1565c0;
+  border-radius: 4px;
+  font-family: 'JetBrainsMono', 'Fira Mono', 'Consolas', monospace;
+  vertical-align: 0.05em;
+  word-break: break-all;
+  transition: background 0.2s;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* 暗色主题下的行内代码块 */
+.dark-theme .markdown-content :not(pre) > code {
+  background: rgba(0, 119, 255, 0.18);
+  color: #40a9ff;
+}
+
+/* Markdown 引用块样式 */
+.markdown-content blockquote {
+  margin: 1.2em 0;
+  padding: 0.1em 1.2em;
+  border-left: 8px solid #0077ff;
+  background: rgba(0, 119, 255, 0.06);
+  color: #444;
+  border-radius: 1px;
+  font-size: 1em;
+  font-style: italic;
+  transition: background 0.2s;
+}
+
+/* 暗色主题下的引用块 */
+.dark-theme .markdown-content blockquote {
+  background: rgba(0, 119, 255, 0.13);
+  color: #b3d8ff;
+  border-left-color: #40a9ff;
+}
+
+/* Markdown 表格样式适配 */
+.markdown-content table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.2em 0;
+  font-size: 1em;
+  background: rgba(0, 119, 255, 0.03);
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0, 119, 255, 0.04);
+}
+
+.markdown-content th,
+.markdown-content td {
+  padding: 0.6em 1em;
+  border: 1px solid rgba(0, 119, 255, 0.13);
+  text-align: left;
+  vertical-align: middle;
+  transition: background 0.2s;
+}
+
+.markdown-content th {
+  background: rgba(0, 119, 255, 0.3);
+  color: #1565c0;
+  font-weight: 600;
+}
+
+.markdown-content tr:nth-child(even) td {
+  background: rgba(0, 119, 255, 0.04);
+}
+
+/* 暗色主题下的表格样式 */
+.dark-theme .markdown-content table {
+  background: rgba(0, 119, 255, 0.09);
+  box-shadow: 0 2px 8px rgba(0, 119, 255, 0.05);
+}
+
+.dark-theme .markdown-content th,
+.dark-theme .markdown-content td {
+  border-color: rgba(0, 119, 255, 0.22);
+}
+
+.dark-theme .markdown-content th {
+  background: rgba(0, 119, 255, 0.5);
+  color: #90c3ee;
+}
+
+.dark-theme .markdown-content tr:nth-child(even) td {
+  background: rgba(0, 119, 255, 0.07);
+}

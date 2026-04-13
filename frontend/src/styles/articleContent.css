@@ -1,0 +1,308 @@
+/* frontend\src\styles\articleContent.css */
+/* 文章容器基础样式 */
+.article-view {
+  max-width: 1200px;
+  margin: 2rem auto;
+  padding: 1rem;
+}
+
+/* 文章内容区域样式 */
+.article-content {
+  margin: 2rem 0;
+  padding: 2rem;
+  line-height: 1.8;
+  font-size: 1.1rem;
+  background: rgba(255, 255, 255, 0.75);
+  border-radius: 8px;
+}
+
+/* 加载状态样式 */
+.loading-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 2rem;
+  font-size: 1.1rem;
+  color: var(--text-color);
+}
+
+.loading-wrapper i {
+  color: var(--accent-color);
+}
+
+/* 文章信息样式 */
+.article-meta {
+  margin-bottom: 2rem;
+  opacity: 0.7;
+  font-size: 0.9rem;
+}
+
+.article-view-container {
+  width: 100%;
+  min-height: inherit;
+}
+
+.dark-theme .article-content {
+  background: rgba(0, 0, 0, 0.75);
+}
+
+/* 响应式调整 */
+@media (max-width: 768px) {
+  .article-view {
+    margin: 0;
+    padding: 0;
+  }
+
+  .article-content {
+    margin: 0;
+    padding: 1rem;
+    border-radius: 8px;
+    font-size: 85%;
+  }
+
+  .article-info {
+    margin: 0;
+    padding: 0;
+  }
+
+  /* 如果浏览器不支持 env() */
+  @supports not (padding-bottom: env(safe-area-inset-bottom)) {
+    .article-view {
+      padding-bottom: calc(48px + 1.6rem);
+    }
+  }
+}
+
+/* =========================================
+ 图片排版类
+ ========================================= */
+
+/* 全宽显示 */
+.markdown-content img.img-full {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 1.5rem 0;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+/* 原图自适应（默认 Markdown 图片） */
+.markdown-content img.img-auto,
+.markdown-content img:not([class]) {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 1.5rem auto;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+/* 行内显示 */
+.markdown-content img.img-inline {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  display: inline-block;
+  margin: 0 0.5rem;
+  border-radius: 4px;
+  vertical-align: middle;
+}
+
+/* 左浮动 */
+.markdown-content img.img-left {
+  float: left;
+  width: auto;
+  max-width: 40%;
+  height: auto;
+  margin: 0 1.5rem 1rem 0;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+/* 右浮动 */
+.markdown-content img.img-right {
+  float: right;
+  width: auto;
+  max-width: 40%;
+  height: auto;
+  margin: 0 0 1rem 1.5rem;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+/* 浮动清除 */
+.markdown-content p:after,
+.markdown-content h1:after,
+.markdown-content h2:after,
+.markdown-content h3:after {
+  content: '';
+  display: table;
+  clear: both;
+}
+
+/* 暗色主题适配 */
+.dark-theme .markdown-content img.img-full,
+.dark-theme .markdown-content img.img-auto,
+.dark-theme .markdown-content img:not([class]),
+.dark-theme .markdown-content img.img-inline,
+.dark-theme .markdown-content img.img-left,
+.dark-theme .markdown-content img.img-right {
+  filter: brightness(0.85);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.dark-theme .markdown-content img.img-full:hover,
+.dark-theme .markdown-content img.img-auto:hover,
+.dark-theme .markdown-content img:not([class]):hover,
+.dark-theme .markdown-content img.img-inline:hover,
+.dark-theme .markdown-content img.img-left:hover,
+.dark-theme .markdown-content img.img-right:hover {
+  filter: brightness(1);
+}
+
+/* 响应式调整 */
+@media (max-width: 768px) {
+  .markdown-content img.img-left,
+  .markdown-content img.img-right {
+    float: none;
+    width: auto;
+    max-width: 100%;
+    margin: 1.5rem auto;
+    display: block;
+  }
+}
+
+/* =========================================
+   文章内部元素样式修正 (Markdown 渲染后)
+   ========================================= */
+
+.markdown-content p {
+  margin-bottom: 1.2em;
+  text-align: justify; /* 两端对齐，阅读体验更好 */
+}
+
+.markdown-content h1,
+.markdown-content h2,
+.markdown-content h3 {
+  margin-top: 1.5em;
+  margin-bottom: 0.8em;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.markdown-content ul,
+.markdown-content ol {
+  padding-left: 1.5em;
+  margin-bottom: 1.2em;
+}
+
+.markdown-content li {
+  margin-bottom: 0.4em;
+}
+
+.markdown-content td {
+  color: var(--light-text);
+}
+
+.dark-theme .markdown-content td {
+  color: var(--dark-text);
+}
+
+.markdown-content a {
+  color: var(--light-text);
+}
+
+.dark-theme .markdown-content a {
+  color: var(--dark-text);
+}
+
+.markdown-content hr {
+  height: 2px;
+  background: rgba(0, 0, 0, 0.1);
+  border: none;
+  margin: 3rem 0;
+}
+
+.dark-theme .markdown-content hr {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* =========================================
+   删除线 (Strikethrough) 美化
+   ========================================= */
+.markdown-content del,
+.markdown-content s {
+  /* 定义一个局部变量控制涂鸦颜色，方便明暗主题统一修改 */
+  --strike-color: var(--accent-color, #0077ff);
+
+  text-decoration: none;
+  position: relative;
+  color: inherit;
+  opacity: 0.75;
+  transition: all 0.3s ease;
+  padding: 0 2px;
+}
+
+/* 1. 主长斜杠：贯穿全文的基础划线 */
+.markdown-content del::after,
+.markdown-content s::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  background: var(--strike-color);
+  transform: translateY(-50%) rotate(-1.5deg);
+  border-radius: 2px;
+  transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  pointer-events: none;
+}
+
+/* 2. 反向断斜杠：模拟多画了几笔的涂鸦划痕 */
+.markdown-content del::before,
+.markdown-content s::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: 50%;
+  height: 14px;
+  /* 使用重复线性渐变画出反向的小短线 */
+  background: repeating-linear-gradient(
+    60deg,
+    transparent,
+    transparent 8px,
+    var(--strike-color) 8px,
+    var(--strike-color) 9px
+  );
+  opacity: 0.6;
+  transform: translateY(-50%);
+  transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  pointer-events: none;
+}
+
+/* --- 交互特效：鼠标悬浮时 --- */
+.markdown-content del:hover,
+.markdown-content s:hover {
+  /* 悬浮时，所有划线的颜色变成警示红 */
+  --strike-color: #ff4757;
+  opacity: 1;
+}
+
+.markdown-content del:hover::after,
+.markdown-content s:hover::after {
+  /* 主线变平、加粗 */
+  transform: translateY(-50%) rotate(0deg) scaleY(1.5);
+}
+
+.markdown-content del:hover::before,
+.markdown-content s:hover::before {
+  /* 涂鸦辅线在悬浮时优雅地消失，留下干净的主红线 */
+  opacity: 0;
+  transform: translateY(-50%) scaleY(0.5);
+}
