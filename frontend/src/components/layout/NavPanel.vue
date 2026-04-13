@@ -43,15 +43,15 @@
       <button
         class="nav-item theme-toggle"
         :style="themeButtonStyle"
-        @click="$emit('toggle-theme')"
+        @click="handleThemeToggle"
+        @contextmenu.prevent="handleThemeContextMenu"
         type="button"
+        :title="themeTooltip"
       >
         <div class="icon-container">
-          <i class="fas" :class="isDarkTheme ? 'fa-sun' : 'fa-moon'"></i>
+          <i class="fas" :class="themeStore.themeIcon"></i>
         </div>
-        <span v-show="isExpanded" class="theme-label">{{
-          isDarkTheme ? '亮色主题' : '暗色主题'
-        }}</span>
+        <span v-show="isExpanded" class="theme-label">{{ themeLabel }}</span>
       </button>
     </div>
   </nav>
@@ -60,16 +60,19 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { useGlobalModalStore } from '@/views/stores/globalModalStore'
+import { useThemeStore } from '@/views/stores/themeStore'
+import { useToast } from '@/composables/useToast'
 
 const props = defineProps<{
   isExpanded: boolean
-  isDarkTheme?: boolean
 }>()
 
-defineEmits(['toggle', 'toggle-theme'])
+defineEmits(['toggle'])
 
 const isHovered = ref(false)
 const modalStore = useGlobalModalStore()
+const themeStore = useThemeStore()
+const { notify } = useToast()
 
 const navItems = [
   {
@@ -95,9 +98,48 @@ const toggleIcon = computed(() =>
 )
 
 const themeButtonStyle = computed(() => ({
-  background: props.isDarkTheme ? 'rgba(251, 114, 153, 0.3)' : 'rgba(66, 133, 244, 0.5)',
+  background: themeStore.isDarkTheme ? 'rgba(251, 114, 153, 0.3)' : 'rgba(66, 133, 244, 0.5)',
 }))
-const isDarkTheme = computed(() => !!props.isDarkTheme)
+
+const themeLabel = computed(() => {
+  if (themeStore.followSystem) {
+    return '跟随系统'
+  }
+  return themeStore.isDarkTheme ? '亮色主题' : '暗色主题'
+})
+
+const themeTooltip = computed(() => {
+  if (themeStore.followSystem) {
+    return '当前跟随系统主题，点击切换手动模式，右键切换跟随系统'
+  }
+  return '点击切换主题，右键切换跟随系统'
+})
+
+/**
+ * 处理主题切换点击
+ * 左键：切换明暗主题
+ */
+const handleThemeToggle = () => {
+  themeStore.toggleTheme()
+  notify({
+    message: `已切换到${themeStore.currentThemeLabel}了哦(/≧▽≦)/`,
+    type: 'success',
+  })
+}
+
+/**
+ * 处理主题切换右键菜单
+ * 右键：切换跟随系统设置
+ */
+const handleThemeContextMenu = () => {
+  themeStore.toggleFollowSystem()
+  notify({
+    message: themeStore.followSystem
+      ? '已设置为跟随系统主题(｡･ω･｡)'
+      : '已取消跟随系统主题，使用手动设置(｡･ω･｡)',
+    type: 'info',
+  })
+}
 </script>
 
 <style scoped>

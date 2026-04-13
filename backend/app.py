@@ -374,6 +374,48 @@ class Plan(db.Model):
             "update_date": self.update_date,
             "sort_order": self.sort_order
         }
+
+class ReadingProgress(db.Model):
+    """文章阅读进度模型，用于存储用户的阅读进度。
+
+    Attributes:
+        id: 自增主键。
+        article_slug: 文章标识符。
+        progress_percentage: 阅读进度百分比 (0-100)。
+        scroll_position: 滚动位置（像素）。
+        last_read_at: 最后阅读时间。
+        device_info: 设备信息（可选）。
+    """
+
+    def __init__(self, article_slug: str, progress_percentage: float = 0, 
+                 scroll_position: int = 0, device_info: Optional[str] = None):
+        self.article_slug = article_slug
+        self.progress_percentage = progress_percentage
+        self.scroll_position = scroll_position
+        self.device_info = device_info
+        self.last_read_at = datetime.now().isoformat()
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    article_slug: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    progress_percentage: Mapped[float] = mapped_column(default=0.0)
+    scroll_position: Mapped[int] = mapped_column(default=0)
+    last_read_at: Mapped[str] = mapped_column(String(30), nullable=False)
+    device_info: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+
+    def to_dict(self) -> Dict[str, Any]:
+        """将阅读进度转换为字典格式。
+
+        Returns:
+            包含阅读进度详情的字典。
+        """
+        return {
+            "id": self.id,
+            "article_slug": self.article_slug,
+            "progress_percentage": self.progress_percentage,
+            "scroll_position": self.scroll_position,
+            "last_read_at": self.last_read_at,
+            "device_info": self.device_info
+        }
     
 # endregion 
 
@@ -1123,6 +1165,193 @@ def delete_sponsor(id: int):
     db.session.delete(sponsor)
     db.session.commit()
     return jsonify({"message": "Sponsor deleted"})
+
+
+# endregion
+
+
+# ==========================================
+# region 📖 阅读进度管理接口
+# ==========================================
+
+@app.route("/api/reading-progress/<article_slug>", methods=["GET"])
+def get_reading_progress(article_slug: str):
+    """获取指定文章的阅读进度。
+
+    Args:
+        article_slug: 文章标识符。
+
+    Returns:
+        阅读进度详情，如果不存在则返回默认进度。
+    """
+    progress = ReadingProgress.query.filter_by(article_slug=article_slug).first()
+    
+    if progress:
+        return jsonify({
+            "exists": True,
+            "progress": progress.to_dict()
+        })
+    
+    return jsonify({
+        "exists": False,
+        "progress": {
+            "article_slug": article_slug,
+            "progress_percentage": 0,
+            "scroll_position": 0,
+            "last_read_at": None
+        }
+    })
+
+
+@app.route("/api/reading-progress", methods=["POST"])
+def save_reading_progress():
+    """保存或更新阅读进度。
+
+    请求体参数:
+        - article_slug: 文章标识符 (必填)
+        - progress_percentage: 阅读进度百分比 (0-100)
+        - scroll_position: 滚动位置（像素）
+        - device_info: 设备信息（可选）
+
+    Returns:
+        保存后的阅读进度详情。
+    """
+    data = request.json or {}
+    
+    article_slug = data.get("article_slug")
+    if not article_slug:
+        return jsonify({"message": "article_slug is required"}), 400
+    
+    progress_percentage = data.get("progress_percentage", 0)
+    scroll_position = data.get("scroll_position", 0)
+    device_info = data.get("device_info")
+    
+    # 查找现有记录
+    progress = ReadingProgress.query.filter_by(article_slug=article_slug).first()
+    
+    if progress:
+        # 更新现有记录
+        progress.progress_percentage = progress_percentage
+        progress.scroll_position = scroll_position
+        if device_info:
+            progress.device_info = device_info
+        progress.last_read_at = datetime.now().isoformat()
+    else:
+        # 创建新记录
+        progress = ReadingProgress(
+            article_slug=article_slug,
+            progress_percentage=progress_percentage,
+            scroll_position=scroll_position,
+            device_info=device_info
+        )
+        db.session.add(progress)
+    
+    db.session.commit()
+    
+    return jsonify({
+        "message": "Reading progress saved",
+        "progress": progress.to_dict()
+    })
+
+
+@app.route("/api/reading-progress/<article_slug>", methods=["DELETE"])
+def delete_reading_progress(article_slug: str):
+    """删除指定文章的阅读进度。
+
+    Args:
+        article_slug: 文章标识符。
+
+    Returns:
+        删除结果。
+    """
+    progress = ReadingProgress.query.filter_by(article_slug=article_slug).first()
+    
+    if not progress:
+        return jsonify({"message": "Reading progress not found"}), 404
+    
+    db.session.delete(progress)
+    db.session.commit()
+    
+    return jsonify({"message": "Reading progress deleted"})
+
+
+@app.route("/api/reading-progress", methods=["GET"])
+def get_all_reading_progress():
+    """获取所有文章的阅读进度列表。
+
+    查询参数:
+        - limit: 返回记录数量限制（默认 50）
+        - offset: 偏移量（默认 0）
+
+    Returns:
+        阅读进度列表。
+    """
+    limit = request.args.get("limit", 50, type=int)
+    offset = request.args.get("offset", 0, type=int)
+    
+    # 限制最大返回数量
+    limit = min(limit, 100)
+    
+    progress_list = ReadingProgress.query \
+        .order_by(ReadingProgress.last_read_at.desc()) \
+        .offset(offset) \
+        .limit(limit) \
+        .all()
+    
+    return jsonify({
+        "total": ReadingProgress.query.count(),
+        "offset": offset,
+        "limit": limit,
+        "progress_list": [p.to_dict() for p in progress_list]
+    })
+
+
+@app.route("/api/reading-progress/batch", methods=["POST"])
+def batch_save_reading_progress():
+    """批量保存阅读进度。
+
+    请求体参数:
+        - progress_list: 阅读进度对象数组
+
+    Returns:
+        批量保存结果。
+    """
+    data = request.json or {}
+    progress_list = data.get("progress_list", [])
+    
+    if not progress_list:
+        return jsonify({"message": "progress_list is required"}), 400
+    
+    saved_count = 0
+    for item in progress_list:
+        article_slug = item.get("article_slug")
+        if not article_slug:
+            continue
+        
+        progress = ReadingProgress.query.filter_by(article_slug=article_slug).first()
+        
+        if progress:
+            progress.progress_percentage = item.get("progress_percentage", progress.progress_percentage)
+            progress.scroll_position = item.get("scroll_position", progress.scroll_position)
+            if item.get("device_info"):
+                progress.device_info = item["device_info"]
+            progress.last_read_at = datetime.now().isoformat()
+        else:
+            progress = ReadingProgress(
+                article_slug=article_slug,
+                progress_percentage=item.get("progress_percentage", 0),
+                scroll_position=item.get("scroll_position", 0),
+                device_info=item.get("device_info")
+            )
+            db.session.add(progress)
+        
+        saved_count += 1
+    
+    db.session.commit()
+    
+    return jsonify({
+        "message": f"Batch save successful, {saved_count} records saved"
+    })
 
 
 # endregion

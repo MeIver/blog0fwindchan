@@ -25,7 +25,74 @@
 
       <!-- 中间滚动区域 -->
       <div class="settings-scroll-area" ref="scrollContainer">
-        <!-- 分组 A: 视觉特效（包含粒子与打字机） -->
+        <!-- 分组 A: 主题外观 -->
+        <section id="section-theme" class="settings-group">
+          <div class="group-title">主题外观 (Theme)</div>
+
+          <div class="setting-row">
+            <div class="row-label">
+              <span>主题模式</span>
+              <small>选择您喜欢的主题风格，支持跟随系统自动切换</small>
+            </div>
+            <div class="theme-mode-selector">
+              <button
+                class="theme-mode-btn"
+                :class="{ active: themeStore.mode === 'light' && !themeStore.followSystem }"
+                @click="setThemeMode('light')"
+                title="亮色主题"
+              >
+                <i class="fas fa-sun"></i>
+              </button>
+              <button
+                class="theme-mode-btn"
+                :class="{ active: themeStore.mode === 'dark' && !themeStore.followSystem }"
+                @click="setThemeMode('dark')"
+                title="暗色主题"
+              >
+                <i class="fas fa-moon"></i>
+              </button>
+              <button
+                class="theme-mode-btn"
+                :class="{ active: themeStore.followSystem }"
+                @click="setThemeMode('auto')"
+                title="跟随系统"
+              >
+                <i class="fas fa-desktop"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="row-label">
+              <span>当前状态</span>
+              <small>{{ themeStatusText }}</small>
+            </div>
+            <span class="theme-status-badge" :class="themeStore.isDarkTheme ? 'dark' : 'light'">
+              {{ themeStore.isDarkTheme ? '暗色' : '亮色' }}
+            </span>
+          </div>
+
+          <div class="setting-row">
+            <div class="row-label">
+              <span>过渡动画时长 (ms)</span>
+              <small>主题切换时的动画持续时间</small>
+            </div>
+            <div class="slider-container">
+              <input
+                type="range"
+                v-model.number="themeStore.transitionDuration"
+                min="0"
+                max="1000"
+                step="50"
+              />
+              <span class="slider-value">{{ themeStore.transitionDuration }}</span>
+            </div>
+          </div>
+        </section>
+
+        <div class="divider"></div>
+
+        <!-- 分组 B: 视觉特效（包含粒子与打字机） -->
         <section id="section-visual-effects" class="settings-group">
           <div class="group-title">视觉特效 (Visual Effects)</div>
 
@@ -292,16 +359,35 @@ import { reactive, ref, computed } from 'vue'
 import { useSettingsStore } from '@/views/stores/useSettingsStore'
 import { useGlobalModalStore } from '@/views/stores/globalModalStore'
 import { useAdminStore } from '@/views/stores/adminStore'
+import { useThemeStore, type ThemeMode } from '@/views/stores/themeStore'
 import { useToast } from '@/composables/useToast'
 import BaseModal from '../common/BaseModal.vue'
 
 const modalStore = useGlobalModalStore()
 const settingsStore = useSettingsStore()
 const adminStore = useAdminStore()
+const themeStore = useThemeStore()
 const { confirm, notify } = useToast()
 
 // 计算属性：是否为管理员
 const isAdmin = computed(() => adminStore.isAuthenticated)
+
+// 主题状态文本
+const themeStatusText = computed(() => {
+  if (themeStore.followSystem) {
+    return `当前跟随系统主题（系统偏好：${themeStore.systemPrefersDark ? '暗色' : '亮色'}）`
+  }
+  return '手动设置主题模式'
+})
+
+// 设置主题模式
+const setThemeMode = (mode: ThemeMode) => {
+  if (mode === 'auto') {
+    themeStore.setFollowSystem(true)
+  } else {
+    themeStore.setTheme(mode)
+  }
+}
 
 // 响应式绑定 Store 中的数据
 const settings = reactive({ ...settingsStore.typeWriter })
@@ -310,6 +396,7 @@ const paginationSettings = reactive({ ...settingsStore.pagination })
 const toastSettings = reactive({ ...settingsStore.toast })
 
 const tabs = [
+  { id: 'section-theme', name: '主题外观', icon: 'fas fa-palette' },
   { id: 'section-visual-effects', name: '视觉特效', icon: 'fas fa-wand-magic-sparkles' },
   { id: 'section-toast', name: '消息通知', icon: 'fas fa-bell' },
   { id: 'section-display', name: '分页容量', icon: 'fas fa-th-list' },
@@ -525,5 +612,107 @@ const reset = async () => {
   padding: 4px;
   border: 1px solid rgba(0, 0, 0, 0.1);
   border-radius: 4px;
+}
+
+/* 主题模式选择器样式 */
+.theme-mode-selector {
+  display: flex;
+  gap: 8px;
+}
+
+.theme-mode-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background: rgba(0, 0, 0, 0.05);
+  cursor: pointer;
+  transition: all 0.3s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+  color: var(--text-color);
+}
+
+.theme-mode-btn:hover {
+  background: rgba(0, 0, 0, 0.1);
+  transform: translateY(-2px);
+}
+
+.theme-mode-btn.active {
+  border-color: #0077ff;
+  background: rgba(0, 119, 255, 0.1);
+  color: #0077ff;
+}
+
+.theme-status-badge {
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  transition: all 0.3s ease;
+}
+
+.theme-status-badge.light {
+  background: rgba(255, 193, 7, 0.2);
+  color: #f59e0b;
+}
+
+.theme-status-badge.dark {
+  background: rgba(99, 102, 241, 0.2);
+  color: #6366f1;
+}
+
+/* 滑块容器样式 */
+.slider-container {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.slider-container input[type="range"] {
+  width: 120px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.1);
+  outline: none;
+  -webkit-appearance: none;
+}
+
+.slider-container input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #0077ff;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.slider-container input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+  box-shadow: 0 2px 8px rgba(0, 119, 255, 0.4);
+}
+
+.slider-value {
+  min-width: 40px;
+  text-align: center;
+  font-weight: 600;
+  color: var(--text-color);
+}
+
+/* 深色主题适配 */
+:global(.dark-theme) .theme-mode-btn {
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.9);
+}
+
+:global(.dark-theme) .theme-mode-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+:global(.dark-theme) .slider-container input[type="range"] {
+  background: rgba(255, 255, 255, 0.1);
 }
 </style>

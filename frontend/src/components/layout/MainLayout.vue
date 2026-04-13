@@ -2,7 +2,8 @@
 <template>
   <div
     class="main-layout theme-transition"
-    :class="{ 'dark-theme': isDarkTheme }"
+    :class="{ 'dark-theme': themeStore.isDarkTheme }"
+    :style="themeTransitionStyle"
     ref="pageWrapper"
   >
     <!-- 1.壁纸层 -->
@@ -18,7 +19,7 @@
     <ReflectionLayer v-if="!isMobile" />
 
     <!-- 3.粒子层 -->
-    <ParticleLayer v-if="!isMobile" :is-dark-theme="isDarkTheme" />
+    <ParticleLayer v-if="!isMobile" :is-dark-theme="themeStore.isDarkTheme" />
 
     <!-- 4.桌面端布局 -->
     <div v-if="!isMobile" class="content-container desktop-layout">
@@ -58,9 +59,7 @@
         <!-- 侧边栏导航 -->
         <NavPanel
           :is-expanded="navExpanded"
-          :is-dark-theme="isDarkTheme"
           @toggle="navExpanded = !navExpanded"
-          @toggle-theme="toggleWallpaper"
         />
 
         <!-- 内容视图 -->
@@ -113,9 +112,7 @@
       <!-- b.移动端侧边栏 -->
       <MobileNavPanel
         v-show="showMobileNav"
-        :is-dark-theme="isDarkTheme"
         @close="showMobileNav = false"
-        @toggle-theme="toggleWallpaper"
       />
 
       <!-- c.移动端遮罩层 -->
@@ -153,6 +150,7 @@ import { useThrottledScrollHandler } from '@/composables/useThrottledScrollHandl
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useToast } from '@/composables/useToast'
 import { useRoute } from 'vue-router'
+import { useThemeStore } from '@/views/stores/themeStore'
 
 import TypeWriter from '@/components/common/TypeWriter.vue'
 import ReflectionLayer from './ReflectionLayer.vue'
@@ -168,6 +166,7 @@ const darkWallpaper = '/assets/images/dark-theme-wallpaper.webp'
 const navExpanded = ref(false)
 
 const { notify } = useToast()
+const themeStore = useThemeStore()
 
 // 当前页面标题
 const route = useRoute()
@@ -175,33 +174,18 @@ const currentLocation = computed<string>(() => {
   return (route.meta?.title as string) || '首页'
 })
 
-// 主题状态
-const isDarkTheme = ref(false)
-
 // 壁纸样式计算属性
 const wallpaperStyle = computed(() => ({
-  backgroundImage: `url(${isDarkTheme.value ? darkWallpaper : lightWallpaper})`,
+  backgroundImage: `url(${themeStore.isDarkTheme ? darkWallpaper : lightWallpaper})`,
   transform: 'translate3d(0,0,0)',
-  backfaceVisibility: 'hidden' as const, // 添加类型断言
+  backfaceVisibility: 'hidden' as const,
   willChange: 'transform',
 }))
 
-// 壁纸切换函数
-const toggleWallpaper = () => {
-  isDarkTheme.value = !isDarkTheme.value
-  localStorage.setItem('theme', isDarkTheme.value ? 'dark' : 'light')
-
-  notify({
-    message: `已切换到${isDarkTheme.value ? '暗色' : '亮色'}主题了哦(/≧▽≦)/`,
-    type: 'success',
-  })
-}
-
-// 初始化主题
-onMounted(() => {
-  const savedTheme = localStorage.getItem('theme')
-  isDarkTheme.value = savedTheme === 'dark'
-})
+// 主题过渡样式
+const themeTransitionStyle = computed(() => ({
+  '--theme-transition-duration': `${themeStore.transitionDuration}ms`,
+}))
 
 // 移动端状态控制
 const isMobile = ref(false)

@@ -6,6 +6,7 @@ import { createPinia } from 'pinia'
 // 确保样式引入顺序正确
 import '@/styles/theme.css'
 import '@/styles/customColor.css'
+import '@/styles/animations.css'
 import '@fortawesome/fontawesome-free/css/all.css'
 import 'highlight.js/styles/base16/tomorrow-night.css'
 
