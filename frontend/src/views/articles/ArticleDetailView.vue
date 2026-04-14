@@ -65,6 +65,12 @@
       :current-category="type"
     />
     <ArticleTocPet :toc-items="articleToc" />
+
+    <!-- 评论区 -->
+    <CommentSection
+      v-if="article"
+      :article-slug="article.id"
+    />
   </div>
 </template>
 
@@ -90,6 +96,7 @@ import { useRoute } from 'vue-router'
 import ContentTypeWriter from '@/components/common/ContentTypeWriter.vue'
 import ArticleNavigation from '@/components/ArticleNavigation.vue'
 import ArticleTocPet from '@/components/common/ArticleTocPet.vue'
+import CommentSection from '@/components/common/CommentSection.vue'
 
 import '@/styles/correctContentMargin.css'
 import '@/styles/articleContent.css'
