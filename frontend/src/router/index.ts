@@ -97,6 +97,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '友链&留言' },
       },
       {
+        path: 'moments',
+        name: 'Moments',
+        component: () => import('@/views/MomentsView.vue'),
+        meta: { title: '碎碎念' },
+      },
+      {
         path: 'admin',
         children: [
           {

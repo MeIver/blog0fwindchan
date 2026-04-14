@@ -1,6 +1,9 @@
 <!-- src/views/HomeView.vue -->
 <template>
   <div class="home-dashboard">
+    <!-- 公告栏 -->
+    <AnnouncementBar />
+
     <!-- Hero: 个人信息展示区 -->
     <section class="hero-section glass-container">
       <div class="hero-content">
@@ -169,6 +172,7 @@ import ContributionHeatmap from '@/components/home/ContributionHeatmap.vue'
 import TypeWriter from '@/components/common/TypeWriter.vue'
 import LazyImage from '@/components/common/LazyImage.vue'
 import PlanBoard from '@/components/home/PlanBoard.vue'
+import AnnouncementBar from '@/components/common/AnnouncementBar.vue'
 
 // --- 资源路径 ---
 const avatarUrl = '/assets/images/logo.webp'

@@ -216,6 +216,135 @@
         </div>
         <PaginationControls :pagination="sponsorPagination" />
       </div>
+
+      <!-- 6. 说说管理 -->
+      <div v-else-if="currentTab === 'moments'" class="tab-content">
+        <FilterBar v-model:searchText="momentSearchText" placeholder="搜索说说内容..." />
+        <div class="list-wrapper">
+          <div v-if="momentStore.loading" class="loading">加载中...</div>
+          <table v-else class="data-table">
+            <thead>
+              <tr>
+                <th style="width: 50%">内容</th>
+                <th class="col-date">发布时间</th>
+                <th style="width: 80px">点赞</th>
+                <th class="col-action">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="moment in paginatedMoments" :key="moment.id">
+                <td :title="moment.content">
+                  <span class="text-truncate">{{ moment.content }}</span>
+                  <span v-if="moment.mood" class="badge" style="margin-left: 8px">{{ getMoodEmoji(moment.mood) }}</span>
+                  <span v-if="moment.images && moment.images.length > 0" style="margin-left: 8px; font-size: 0.8rem; opacity: 0.6">
+                    📷 {{ moment.images.length }}图
+                  </span>
+                </td>
+                <td class="col-date">{{ moment.create_date }}</td>
+                <td><i class="fas fa-heart" style="color: #ff6b6b"></i> {{ moment.likes }}</td>
+                <td class="action-cell col-action">
+                  <button @click="deleteMoment(moment.id)" class="icon-btn del">
+                    <i class="fas fa-trash"></i>
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <PaginationControls :pagination="momentPagination" />
+      </div>
+
+      <!-- 7. 公告管理 -->
+      <div v-else-if="currentTab === 'announcements'" class="tab-content">
+        <div class="list-wrapper">
+          <div v-if="announcementStore.loading" class="loading">加载中...</div>
+          <table v-else class="data-table">
+            <thead>
+              <tr>
+                <th style="width: 50%">公告内容</th>
+                <th class="col-date">发布时间</th>
+                <th style="width: 80px">优先级</th>
+                <th style="width: 80px">状态</th>
+                <th class="col-action">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="announcement in announcementStore.adminAnnouncements" :key="announcement.id">
+                <td :title="announcement.content">
+                  <span class="text-truncate">{{ announcement.content }}</span>
+                </td>
+                <td class="col-date">{{ announcement.create_date }}</td>
+                <td><span class="badge">{{ announcement.priority }}</span></td>
+                <td>
+                  <span class="badge" :class="announcement.active ? 'badge-doing' : ''">
+                    {{ announcement.active ? '启用' : '停用' }}
+                  </span>
+                </td>
+                <td class="action-cell col-action">
+                  <button @click="modalStore.openAnnouncementModal(announcement)" class="icon-btn edit">
+                    <i class="fas fa-pen"></i>
+                  </button>
+                  <button @click="deleteAnnouncement(announcement.id)" class="icon-btn del">
+                    <i class="fas fa-trash"></i>
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8. 友链申请管理 -->
+      <div v-else-if="currentTab === 'friendRequests'" class="tab-content">
+        <div class="list-wrapper">
+          <div v-if="friendRequestStore.loading" class="loading">加载中...</div>
+          <table v-else class="data-table">
+            <thead>
+              <tr>
+                <th class="col-name">站点信息</th>
+                <th class="col-desc">站点描述</th>
+                <th style="width: 100px">状态</th>
+                <th class="col-date">提交时间</th>
+                <th class="col-action">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="req in friendRequestStore.requests" :key="req.id">
+                <td class="col-name">
+                  <div class="flex-center">
+                    <img :src="req.avatar || '/favicon.png'" class="mini-avatar" />
+                    <div>
+                      <div class="text-truncate" :title="req.name">{{ req.name }}</div>
+                      <div class="url-col" :title="req.email">{{ req.email }}</div>
+                    </div>
+                  </div>
+                </td>
+                <td class="col-desc" :title="req.desc">{{ req.desc }}</td>
+                <td>
+                  <span class="badge" :class="
+                    req.status === 'approved' ? 'badge-done' :
+                    req.status === 'rejected' ? '' : 'badge-todo'
+                  ">
+                    {{ req.status === 'pending' ? '⏳ 待审核' : req.status === 'approved' ? '✅ 已通过' : '❌ 已拒绝' }}
+                  </span>
+                </td>
+                <td class="col-date">{{ req.submit_date }}</td>
+                <td class="action-cell col-action" v-if="req.status === 'pending'">
+                  <button @click="processRequest(req.id, 'approve')" class="icon-btn edit" title="通过">
+                    <i class="fas fa-check"></i>
+                  </button>
+                  <button @click="processRequest(req.id, 'reject')" class="icon-btn del" title="拒绝">
+                    <i class="fas fa-times"></i>
+                  </button>
+                </td>
+                <td class="action-cell col-action" v-else>
+                  <span class="badge" :title="req.message">-</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -229,6 +358,9 @@ import { useSettingsStore } from '@/views/stores/useSettingsStore'
 import { useArticleContent } from '@/composables/useArticleContent'
 import { PlanItem, useActivityStore } from '@/views/stores/activityStore'
 import { useSponsorStore } from '@/views/stores/sponsorStore'
+import { useAnnouncementStore } from '@/views/stores/announcementStore'
+import { useMomentStore } from '@/views/stores/momentStore'
+import { useFriendRequestStore } from '@/views/stores/friendRequestStore'
 import { useToast } from '@/composables/useToast'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -253,12 +385,18 @@ const modalStore = useGlobalModalStore()
 const settingsStore = useSettingsStore()
 const activityStore = useActivityStore()
 const sponsorStore = useSponsorStore()
+const announcementStore = useAnnouncementStore()
+const momentStore = useMomentStore()
+const friendRequestStore = useFriendRequestStore()
 
 // Tabs 配置
 const tabs = [
   { key: 'articles', label: '文章管理' },
+  { key: 'moments', label: '说说管理' },
+  { key: 'announcements', label: '公告管理' },
   { key: 'gallery', label: '画廊管理' },
   { key: 'friends', label: '友链管理' },
+  { key: 'friendRequests', label: '友链申请' },
   { key: 'sponsors', label: '投喂管理' },
   { key: 'plans', label: '计划管理' },
 ] as const
@@ -275,11 +413,18 @@ const refreshAllData = () => {
   artworkStore.fetchArtworks()
   activityStore.fetchPlans()
   sponsorStore.fetchSponsors()
+  announcementStore.fetchAllAnnouncements()
+  momentStore.fetchMoments()
+  friendRequestStore.fetchRequests()
 }
 
 // --- 顶部按钮逻辑 ---
 const createButtonText = computed(() => {
   switch (currentTab.value) {
+    case 'moments':
+      return '发表说说'
+    case 'announcements':
+      return '发布公告'
     case 'friends':
       return '有新朋友'
     case 'gallery':
@@ -294,6 +439,8 @@ const createButtonText = computed(() => {
 })
 
 const createButtonIcon = computed(() => {
+  if (currentTab.value === 'moments') return 'fa-feather'
+  if (currentTab.value === 'announcements') return 'fa-bullhorn'
   if (currentTab.value === 'gallery') return 'fa-image'
   if (currentTab.value === 'plans') return 'fa-list-check'
   if (currentTab.value === 'sponsors') return 'fa-gift'
@@ -303,6 +450,10 @@ const createButtonIcon = computed(() => {
 const handleCreate = () => {
   if (currentTab.value === 'articles') {
     router.push({ name: 'EditorCreate' })
+  } else if (currentTab.value === 'moments') {
+    modalStore.openMomentModal()
+  } else if (currentTab.value === 'announcements') {
+    modalStore.openAnnouncementModal()
   } else if (currentTab.value === 'friends') {
     modalStore.openFriendModal(null)
   } else if (currentTab.value === 'plans') {
@@ -499,9 +650,78 @@ watch([sponsorSearchText, sponsorPageSize], () => {
   sponsorPage.value = 1
 })
 
+// --- 6. 说说搜索与分页 ---
+const momentSearchText = ref('')
+const momentPage = ref(1)
+const momentPageSize = computed(() => 15)
+
+const filteredMoments = computed(() => {
+  const text = momentSearchText.value.toLowerCase()
+  if (!text) return momentStore.moments
+  return momentStore.moments.filter((m) => m.content.toLowerCase().includes(text))
+})
+const paginatedMoments = computed(() => {
+  const start = (momentPage.value - 1) * momentPageSize.value
+  const end = start + momentPageSize.value
+  return filteredMoments.value.slice(start, end)
+})
+const momentPagination = computed(() => ({
+  currentPage: momentPage.value,
+  totalPages: Math.ceil(filteredMoments.value.length / momentPageSize.value) || 1,
+  prevPage: () => {
+    if (momentPage.value > 1) momentPage.value--
+  },
+  nextPage: () => {
+    if (momentPage.value < momentPagination.value.totalPages) momentPage.value++
+  },
+}))
+watch([momentSearchText, momentPageSize], () => {
+  momentPage.value = 1
+})
+
+const moodEmojis: Record<string, string> = {
+  happy: '😊',
+  excited: '🎉',
+  tired: '😴',
+  sad: '😢',
+  thinking: '🤔',
+}
+const getMoodEmoji = (mood: string) => moodEmojis[mood] || '😊'
+
 // =========================================
 // CRUD 操作逻辑
 // =========================================
+
+const deleteMoment = async (id: number) => {
+  const isConfirmed = await confirm('将会永久消失！', '确定删除该说说吗OAO？')
+  if (isConfirmed) {
+    await momentStore.deleteMoment(id)
+    notifyDeleteSuccess()
+  }
+}
+
+const deleteAnnouncement = async (id: number) => {
+  const isConfirmed = await confirm('将会被标记为不启用！', '确定删除该公告吗OAO？')
+  if (isConfirmed) {
+    await announcementStore.deleteAnnouncement(id)
+    notifyDeleteSuccess()
+  }
+}
+
+const processRequest = async (id: number, action: 'approve' | 'reject') => {
+  const isConfirmed = await confirm(
+    action === 'approve' ? '将会自动添加至友链列表！' : '友链申请将被拒绝！',
+    `确定${action === 'approve' ? '通过' : '拒绝'}该申请吗OAO？`,
+  )
+  if (isConfirmed) {
+    await friendRequestStore.processRequest(id, action)
+    await friendStore.fetchFriends()
+    notify({
+      type: 'success',
+      message: action === 'approve' ? '已通过并添加至友链！' : '已拒绝申请！',
+    })
+  }
+}
 
 const notifyDeleteSuccess = () => {
   notify({

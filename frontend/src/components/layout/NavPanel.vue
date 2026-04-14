@@ -79,6 +79,7 @@ const navItems = [
     exact: true,
     matchPrefix: true,
   },
+  { path: '/moments', iconType: ['fas', 'feather'], label: '碎碎念', matchPrefix: true },
   { path: '/articles', iconType: ['fas', 'book-open'], label: '文章导航', matchPrefix: true },
   { path: '/gallery', iconType: ['fas', 'images'], label: '绘画长廊', matchPrefix: true },
   { path: '/friends', iconType: ['fas', 'paw'], label: '友情链接', matchPrefix: true },

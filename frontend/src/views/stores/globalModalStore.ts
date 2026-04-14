@@ -5,6 +5,8 @@ import type { Friend } from './friendStore'
 import type { Artwork } from './artworkStore'
 import type { PlanItem } from './activityStore'
 import type { Sponsor } from './sponsorStore'
+import type { Announcement } from './announcementStore'
+import type { Moment } from './momentStore'
 
 export const useGlobalModalStore = defineStore('globalModal', () => {
   // --- 1. 系统级弹窗 ---
@@ -86,7 +88,40 @@ export const useGlobalModalStore = defineStore('globalModal', () => {
     closeAssetLibrary()
   }
 
-  // --- 7. 画廊预览 (Gallery Preview) ---
+  // --- 6. 业务级弹窗：公告管理 ---
+  const showAnnouncementModal = ref(false)
+  const editingAnnouncement = ref<Announcement | null>(null)
+
+  const openAnnouncementModal = (announcement: Announcement | null = null) => {
+    editingAnnouncement.value = announcement
+    showAnnouncementModal.value = true
+  }
+  const closeAnnouncementModal = () => {
+    showAnnouncementModal.value = false
+    editingAnnouncement.value = null
+  }
+
+  // --- 7. 业务级弹窗：说说发布 ---
+  const showMomentModal = ref(false)
+
+  const openMomentModal = () => {
+    showMomentModal.value = true
+  }
+  const closeMomentModal = () => {
+    showMomentModal.value = false
+  }
+
+  // --- 8. 友链申请审核弹窗 ---
+  const showFriendRequestModal = ref(false)
+
+  const openFriendRequestModal = () => {
+    showFriendRequestModal.value = true
+  }
+  const closeFriendRequestModal = () => {
+    showFriendRequestModal.value = false
+  }
+
+  // --- 9. 画廊预览 (Gallery Preview) ---
   const showGalleryPreview = ref(false)
   const previewArtwork = ref<Artwork | null>(null)
   const previewList = ref<Artwork[]>([])
@@ -152,5 +187,15 @@ export const useGlobalModalStore = defineStore('globalModal', () => {
     editingSponsor,
     openSponsorModal,
     closeSponsorModal,
+    showAnnouncementModal,
+    editingAnnouncement,
+    openAnnouncementModal,
+    closeAnnouncementModal,
+    showMomentModal,
+    openMomentModal,
+    closeMomentModal,
+    showFriendRequestModal,
+    openFriendRequestModal,
+    closeFriendRequestModal,
   }
 })
