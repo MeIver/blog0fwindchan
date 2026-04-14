@@ -53,11 +53,15 @@ export const useArticleStore = defineStore('article', {
     /**
      * 1. 获取文章列表索引 (替换原来的 fetchArticleIndex)
      * 请求后端的 /api/articles/index 接口
+     * @param force - 是否强制刷新（绕过缓存）
      */
-    async fetchArticleIndex() {
-      // 如果数据已经加载过，就不要重复请求 (简单的缓存策略)
-      // 你可以根据需要去掉这行判断，或者增加过期时间机制
-      if (Object.keys(this.articles).length > 0 && this.articles.frontend.length > 0) {
+    async fetchArticleIndex(force: boolean = false) {
+      // 如果数据已经加载过，且不强制刷新，则使用缓存
+      if (
+        !force &&
+        Object.keys(this.articles).length > 0 &&
+        this.articles.frontend.length > 0
+      ) {
         return
       }
 
