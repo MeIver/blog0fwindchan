@@ -374,7 +374,61 @@ class Plan(db.Model):
             "update_date": self.update_date,
             "sort_order": self.sort_order
         }
-    
+
+
+class Comment(db.Model):
+    """评论模型：用于存储文章评论。
+
+    Attributes:
+        id: 自增主键。
+        article_slug: 评论所属文章 slug。
+        author: 评论作者名称。
+        content: 评论内容。
+        date: 评论日期。
+    """
+
+    def __init__(self, article_slug: str, author: str, content: str, date: Optional[str] = None):
+        self.article_slug = article_slug
+        self.author = author
+        self.content = content
+        self.date = date or datetime.now().strftime("%Y-%m-%d %H:%M")
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    article_slug: Mapped[str] = mapped_column(String(100), nullable=False)
+    author: Mapped[str] = mapped_column(String(100), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    date: Mapped[str] = mapped_column(String(20), nullable=False)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "article_slug": self.article_slug,
+            "author": self.author,
+            "content": self.content,
+            "date": self.date
+        }
+
+
+class VisitLog(db.Model):
+    """访问日志模型：用于统计网站访问量。
+
+    Attributes:
+        id: 自增主键。
+        date: 访问日期。
+        count: 当日访问次数。
+    """
+
+    def __init__(self, date: str, count: int = 1):
+        self.date = date
+        self.count = count
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    date: Mapped[str] = mapped_column(String(20), unique=True, nullable=False)
+    count: Mapped[int] = mapped_column(Integer, default=0)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {"date": self.date, "count": self.count}
+
 # endregion 
 
 
@@ -560,6 +614,44 @@ def get_contributions() -> Response:
     """
     contribs = db.session.execute(db.select(Contribution)).scalars().all()
     return jsonify([c.to_dict() for c in contribs])
+
+
+@app.route("/api/stats")
+def get_stats() -> Response:
+    """获取网站统计数据：文章数、评论数、总访问量。
+
+    Returns:
+        包含统计数据的 JSON 响应。
+    """
+    article_count = db.session.execute(db.select(db.func.count(Article.id))).scalar() or 0
+    comment_count = db.session.execute(db.select(db.func.count(Comment.id))).scalar() or 0
+    total_visits = db.session.execute(db.select(db.func.sum(VisitLog.count))).scalar() or 0
+    
+    return jsonify({
+        "articleCount": article_count,
+        "commentCount": comment_count,
+        "totalVisits": total_visits
+    })
+
+
+@app.route("/api/visit", methods=["POST"])
+def record_visit() -> Response:
+    """记录一次访问，用于统计访问量。
+
+    Returns:
+        操作成功的提示信息。
+    """
+    today = datetime.now().strftime("%Y-%m-%d")
+    visit_log = VisitLog.query.filter_by(date=today).first()
+    
+    if visit_log:
+        visit_log.count += 1
+    else:
+        new_log = VisitLog(date=today, count=1)
+        db.session.add(new_log)
+    
+    db.session.commit()
+    return jsonify({"message": "Visit recorded"})
 
 @app.route("/api/plans")
 def get_plans() -> Response:
@@ -766,6 +858,31 @@ def delete_article(slug: str):
     return jsonify({"error": "Not found"}), 404
 
 
+@app.route("/api/articles/batch-delete", methods=["POST"])
+@jwt_required()
+def batch_delete_articles():
+    """批量删除文章（需要 access_token）。
+    
+    请求体 JSON 字段：
+    - slugs: 要删除的文章 slug 列表
+    """
+    data = request.json or {}
+    slugs = data.get("slugs", [])
+    
+    if not slugs or not isinstance(slugs, list):
+        return jsonify({"error": "Missing or invalid slugs"}), 400
+    
+    deleted_count = 0
+    for slug in slugs:
+        article = Article.query.filter_by(slug=slug).first()
+        if article:
+            db.session.delete(article)
+            deleted_count += 1
+    
+    db.session.commit()
+    return jsonify({"message": f"Deleted {deleted_count} articles", "deletedCount": deleted_count})
+
+
 @app.route("/api/admin/assets", methods=["GET"])
 @jwt_required()
 def get_article_assets():
@@ -888,6 +1005,31 @@ def delete_friend(id):
     db.session.delete(friend)
     db.session.commit()
     return jsonify({"message": "Friend deleted"})
+
+
+@app.route("/api/friends/batch-delete", methods=["POST"])
+@jwt_required()
+def batch_delete_friends():
+    """批量删除友链（需要 access_token）。
+    
+    请求体 JSON 字段：
+    - ids: 要删除的友链 ID 列表
+    """
+    data = request.json or {}
+    ids = data.get("ids", [])
+    
+    if not ids or not isinstance(ids, list):
+        return jsonify({"error": "Missing or invalid ids"}), 400
+    
+    deleted_count = 0
+    for id in ids:
+        friend = db.session.get(Friend, id)
+        if friend:
+            db.session.delete(friend)
+            deleted_count += 1
+    
+    db.session.commit()
+    return jsonify({"message": f"Deleted {deleted_count} friends", "deletedCount": deleted_count})
 
 # endregion
 
