@@ -216,6 +216,56 @@
         </div>
         <PaginationControls :pagination="sponsorPagination" />
       </div>
+
+      <!-- 6. 公告列表 -->
+      <div v-else-if="currentTab === 'announcements'" class="tab-content">
+        <FilterBar v-model:searchText="announcementSearchText" placeholder="搜索公告内容..." />
+        <div class="list-wrapper">
+          <div v-if="announcementStore.loading" class="loading">加载中...</div>
+          <table v-else class="data-table announcement-table">
+            <thead>
+              <tr>
+                <th class="col-status">类型</th>
+                <th class="col-content">公告内容</th>
+                <th class="col-status">状态</th>
+                <th class="col-action">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="announcement in paginatedAnnouncements" :key="announcement.id">
+                <td class="col-status">
+                  <span class="badge" :class="`badge-${announcement.type}`">
+                    {{ typeIcon(announcement.type) }} {{ typeLabel(announcement.type) }}
+                  </span>
+                </td>
+                <td class="col-content" :title="announcement.content">
+                  <span class="announcement-text">{{ announcement.content }}</span>
+                </td>
+                <td class="col-status">
+                  <span class="badge" :class="announcement.is_active ? 'badge-success' : 'badge-inactive'">
+                    {{ announcement.is_active ? '显示中' : '已隐藏' }}
+                  </span>
+                </td>
+                <td class="action-cell col-action">
+                  <button @click="moveAnnouncementUp(announcement)" class="icon-btn edit" title="上移">
+                    <i class="fas fa-arrow-up"></i>
+                  </button>
+                  <button @click="moveAnnouncementDown(announcement)" class="icon-btn edit" title="下移">
+                    <i class="fas fa-arrow-down"></i>
+                  </button>
+                  <button @click="modalStore.openAnnouncementModal(announcement)" class="icon-btn edit">
+                    <i class="fas fa-pen"></i>
+                  </button>
+                  <button @click="deleteAnnouncement(announcement.id)" class="icon-btn del">
+                    <i class="fas fa-trash"></i>
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <PaginationControls :pagination="announcementPagination" />
+      </div>
     </div>
   </div>
 </template>
@@ -229,6 +279,7 @@ import { useSettingsStore } from '@/views/stores/useSettingsStore'
 import { useArticleContent } from '@/composables/useArticleContent'
 import { PlanItem, useActivityStore } from '@/views/stores/activityStore'
 import { useSponsorStore } from '@/views/stores/sponsorStore'
+import { useAnnouncementStore } from '@/views/stores/announcementStore'
 import { useToast } from '@/composables/useToast'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -253,6 +304,7 @@ const modalStore = useGlobalModalStore()
 const settingsStore = useSettingsStore()
 const activityStore = useActivityStore()
 const sponsorStore = useSponsorStore()
+const announcementStore = useAnnouncementStore()
 
 // Tabs 配置
 const tabs = [
@@ -261,6 +313,7 @@ const tabs = [
   { key: 'friends', label: '友链管理' },
   { key: 'sponsors', label: '投喂管理' },
   { key: 'plans', label: '计划管理' },
+  { key: 'announcements', label: '公告管理' },
 ] as const
 const currentTab = ref<(typeof tabs)[number]['key']>('articles')
 
@@ -275,6 +328,7 @@ const refreshAllData = () => {
   artworkStore.fetchArtworks()
   activityStore.fetchPlans()
   sponsorStore.fetchSponsors()
+  announcementStore.refreshAnnouncements()
 }
 
 // --- 顶部按钮逻辑 ---
@@ -288,6 +342,8 @@ const createButtonText = computed(() => {
       return '定新计划'
     case 'sponsors':
       return '感谢投喂'
+    case 'announcements':
+      return '发布公告'
     default:
       return '写新文章'
   }
@@ -309,6 +365,8 @@ const handleCreate = () => {
     modalStore.openPlanModal(null)
   } else if (currentTab.value === 'sponsors') {
     modalStore.openSponsorModal(null)
+  } else if (currentTab.value === 'announcements') {
+    modalStore.openAnnouncementModal(null)
   } else {
     modalStore.openArtworkModal(null)
   }
@@ -499,6 +557,56 @@ watch([sponsorSearchText, sponsorPageSize], () => {
   sponsorPage.value = 1
 })
 
+// --- 6. 公告搜索与分页 ---
+const announcementSearchText = ref('')
+const announcementPage = ref(1)
+const announcementPageSize = computed(() => settingsStore.pagination.adminAnnouncements || 10)
+
+const filteredAnnouncements = computed(() => {
+  const text = announcementSearchText.value.toLowerCase()
+  if (!text) return announcementStore.announcements
+  return announcementStore.announcements.filter((a) => a.content.toLowerCase().includes(text))
+})
+const paginatedAnnouncements = computed(() => {
+  const start = (announcementPage.value - 1) * announcementPageSize.value
+  const end = start + announcementPageSize.value
+  return filteredAnnouncements.value.slice(start, end)
+})
+const announcementPagination = computed(() => ({
+  currentPage: announcementPage.value,
+  totalPages: Math.ceil(filteredAnnouncements.value.length / announcementPageSize.value) || 1,
+  prevPage: () => {
+    if (announcementPage.value > 1) announcementPage.value--
+  },
+  nextPage: () => {
+    if (announcementPage.value < announcementPagination.value.totalPages) announcementPage.value++
+  },
+}))
+watch([announcementSearchText, announcementPageSize], () => {
+  announcementPage.value = 1
+})
+
+// 公告类型图标和标签
+const typeIcon = (type: string): string => {
+  const icons: Record<string, string> = {
+    info: 'ℹ️',
+    warning: '⚠️',
+    success: '✅',
+    error: '❌',
+  }
+  return icons[type] || 'ℹ️'
+}
+
+const typeLabel = (type: string): string => {
+  const labels: Record<string, string> = {
+    info: '信息',
+    warning: '警告',
+    success: '成功',
+    error: '错误',
+  }
+  return labels[type] || '信息'
+}
+
 // =========================================
 // CRUD 操作逻辑
 // =========================================
@@ -620,6 +728,61 @@ const deleteSponsor = async (id: number) => {
   if (isConfirmed) {
     await sponsorStore.deleteSponsor(id)
     await sponsorStore.fetchSponsors()
+    notifyDeleteSuccess()
+  }
+}
+
+// --- 公告操作 ---
+const swapAnnouncementOrder = async (indexA: number, indexB: number) => {
+  const announcements = announcementStore.announcements
+
+  // 在本地数组中交换位置以实现 UI 的即时响应
+  const temp = announcements[indexA]
+  announcements[indexA] = announcements[indexB]
+  announcements[indexB] = temp
+  // 重新分配全局的 sort_order 保证连续且无冲突
+  const payload = announcements.map((a, index) => {
+    a.sort_order = index
+    return {
+      id: a.id,
+      sort_order: index,
+    }
+  })
+  try {
+    await announcementStore.reorderAnnouncements(payload)
+  } catch (error) {
+    notify({
+      type: 'error',
+      title: '排序保存失败',
+      message: `${error}`,
+    })
+    // 发生异常时回退到服务器数据
+    await announcementStore.refreshAnnouncements()
+  }
+}
+
+const moveAnnouncementUp = async (announcement: { id: number }) => {
+  const index = announcementStore.announcements.findIndex((a) => a.id === announcement.id)
+  if (index > 0) {
+    await swapAnnouncementOrder(index, index - 1)
+  } else {
+    notify({ type: 'info', message: '已经是第一个啦，不能再往上咧0w0' })
+  }
+}
+
+const moveAnnouncementDown = async (announcement: { id: number }) => {
+  const index = announcementStore.announcements.findIndex((a) => a.id === announcement.id)
+  if (index >= 0 && index < announcementStore.announcements.length - 1) {
+    await swapAnnouncementOrder(index, index + 1)
+  } else {
+    notify({ type: 'info', message: '已经是最后一个啦，踩到底咯qwq' })
+  }
+}
+
+const deleteAnnouncement = async (id: number) => {
+  const isConfirmed = await confirm('将会永久消失！（真的很久！）', '确定要删除这条公告吗OAO？')
+  if (isConfirmed) {
+    await announcementStore.deleteAnnouncement(id)
     notifyDeleteSuccess()
   }
 }
@@ -910,6 +1073,68 @@ const deleteSponsor = async (id: number) => {
   color: #a0c8ff;
   background: rgba(0, 119, 255, 0.2);
   border-color: rgba(0, 119, 255, 0.3);
+}
+
+/* 计划状态徽章 */
+.badge-todo {
+  background: rgba(255, 193, 7, 0.15);
+  color: #ffc107;
+  border-color: rgba(255, 193, 7, 0.3);
+}
+
+.badge-doing {
+  background: rgba(0, 123, 255, 0.15);
+  color: #007bff;
+  border-color: rgba(0, 123, 255, 0.3);
+}
+
+.badge-done {
+  background: rgba(40, 167, 69, 0.15);
+  color: #28a745;
+  border-color: rgba(40, 167, 69, 0.3);
+}
+
+/* 公告类型徽章 */
+.badge-info {
+  background: rgba(59, 130, 246, 0.15);
+  color: #3b82f6;
+  border-color: rgba(59, 130, 246, 0.3);
+}
+
+.badge-warning {
+  background: rgba(245, 158, 11, 0.15);
+  color: #f59e0b;
+  border-color: rgba(245, 158, 11, 0.3);
+}
+
+.badge-success {
+  background: rgba(34, 197, 94, 0.15);
+  color: #22c55e;
+  border-color: rgba(34, 197, 94, 0.3);
+}
+
+.badge-error {
+  background: rgba(239, 68, 68, 0.15);
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.3);
+}
+
+.badge-inactive {
+  background: rgba(156, 163, 175, 0.15);
+  color: #9ca3af;
+  border-color: rgba(156, 163, 175, 0.3);
+}
+
+/* 公告表格样式 */
+.announcement-table .col-content {
+  max-width: 400px;
+}
+
+.announcement-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 友链头像与布局 */

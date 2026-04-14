@@ -5,6 +5,8 @@ import type { Friend } from './friendStore'
 import type { Artwork } from './artworkStore'
 import type { PlanItem } from './activityStore'
 import type { Sponsor } from './sponsorStore'
+import type { Announcement } from './announcementStore'
+import type { Moment } from './momentStore'
 
 export const useGlobalModalStore = defineStore('globalModal', () => {
   // --- 1. 系统级弹窗 ---
@@ -69,7 +71,33 @@ export const useGlobalModalStore = defineStore('globalModal', () => {
     editingSponsor.value = null
   }
 
-  // --- 6. 工具级弹窗：素材库 ---
+  // --- 6. 业务级弹窗：公告栏 ---
+  const showAnnouncementModal = ref(false)
+  const editingAnnouncement = ref<Announcement | null>(null)
+
+  const openAnnouncementModal = (announcement: Announcement | null = null) => {
+    editingAnnouncement.value = announcement
+    showAnnouncementModal.value = true
+  }
+  const closeAnnouncementModal = () => {
+    showAnnouncementModal.value = false
+    editingAnnouncement.value = null
+  }
+
+  // --- 7. 业务级弹窗：说说 ---
+  const showMomentModal = ref(false)
+  const editingMoment = ref<Moment | null>(null)
+
+  const openMomentModal = (moment: Moment | null = null) => {
+    editingMoment.value = moment
+    showMomentModal.value = true
+  }
+  const closeMomentModal = () => {
+    showMomentModal.value = false
+    editingMoment.value = null
+  }
+
+  // --- 8. 工具级弹窗：素材库 ---
   const showAssetLibrary = ref(false)
   const onAssetSelectCallback = ref<((url: string) => void) | null>(null)
 
@@ -152,5 +180,13 @@ export const useGlobalModalStore = defineStore('globalModal', () => {
     editingSponsor,
     openSponsorModal,
     closeSponsorModal,
+    showAnnouncementModal,
+    editingAnnouncement,
+    openAnnouncementModal,
+    closeAnnouncementModal,
+    showMomentModal,
+    editingMoment,
+    openMomentModal,
+    closeMomentModal,
   }
 })

@@ -22,6 +22,8 @@
     <ImageLayoutModal />
     <PlanModal />
     <SponsorModal />
+    <AnnouncementModal />
+    <MomentModal />
 
     <!-- Toast Manager -->
     <ToastManager />
@@ -37,6 +39,8 @@ import FriendModal from '@/components/admin/FriendModal.vue'
 import ArtworkModal from '@/components/admin/ArtworkModal.vue'
 import PlanModal from '@/components/admin/PlanModal.vue'
 import SponsorModal from '@/components/admin/SponsorModal.vue'
+import AnnouncementModal from '@/components/admin/AnnouncementModal.vue'
+import MomentModal from '@/components/admin/MomentModal.vue'
 import AssetLibraryModal from '@/components/admin/AssetLibraryModal.vue'
 import GalleryPreviewModal from '@/components/common/GalleryPreviewModal.vue'
 import ImageLayoutModal from '@/components/admin/ImageLayoutModal.vue'

@@ -3,7 +3,7 @@
   <nav
     class="mobile-nav"
     :class="{
-      'dark-theme': isDarkTheme,
+      'dark-theme': themeStore.isDarkTheme,
       'sliding-out': isClosing,
     }"
     @animationend="onAnimationEnd"
@@ -48,31 +48,67 @@
     </button>
 
     <!-- 3. 主题切换 -->
-    <button class="nav-item theme-toggle" :style="themeButtonStyle" @click="$emit('toggle-theme')">
+    <button 
+      class="nav-item theme-toggle" 
+      :style="themeButtonStyle" 
+      @click="handleThemeToggle"
+      @contextmenu.prevent="handleThemeContextMenu"
+    >
       <!-- 统一图标容器，修复对齐 -->
       <div class="icon-container">
-        <i class="fas" :class="isDarkTheme ? 'fa-sun' : 'fa-moon'"></i>
+        <i class="fas" :class="themeStore.themeIcon"></i>
       </div>
-      <span>{{ isDarkTheme ? '亮色主题' : '暗色主题' }}</span>
+      <span>{{ themeLabel }}</span>
     </button>
   </nav>
 </template>
 
 <script setup lang="ts">
 import { useGlobalModalStore } from '@/views/stores/globalModalStore'
+import { useThemeStore } from '@/views/stores/themeStore'
+import { useToast } from '@/composables/useToast'
 import { ref, computed } from 'vue'
 
-const { isDarkTheme } = defineProps<{
-  isDarkTheme: boolean
-}>()
-
-const emit = defineEmits(['close', 'toggle-theme'])
+const emit = defineEmits(['close'])
 const isClosing = ref(false)
 const modalStore = useGlobalModalStore()
+const themeStore = useThemeStore()
+const { notify } = useToast()
 
 const themeButtonStyle = computed(() => ({
-  background: isDarkTheme ? 'rgba(251, 114, 153, 0.3)' : 'rgba(66, 133, 244, 0.5)',
+  background: themeStore.isDarkTheme ? 'rgba(251, 114, 153, 0.3)' : 'rgba(66, 133, 244, 0.5)',
 }))
+
+const themeLabel = computed(() => {
+  if (themeStore.followSystem) {
+    return '跟随系统'
+  }
+  return themeStore.isDarkTheme ? '亮色主题' : '暗色主题'
+})
+
+/**
+ * 处理主题切换点击
+ */
+const handleThemeToggle = () => {
+  themeStore.toggleTheme()
+  notify({
+    message: `已切换到${themeStore.currentThemeLabel}了哦(/≧▽≦)/`,
+    type: 'success',
+  })
+}
+
+/**
+ * 处理主题切换右键菜单
+ */
+const handleThemeContextMenu = () => {
+  themeStore.toggleFollowSystem()
+  notify({
+    message: themeStore.followSystem
+      ? '已设置为跟随系统主题(｡･ω･｡)'
+      : '已取消跟随系统主题，使用手动设置(｡･ω･｡)',
+    type: 'info',
+  })
+}
 
 const navItems = [
   {

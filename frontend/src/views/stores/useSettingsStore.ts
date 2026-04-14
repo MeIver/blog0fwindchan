@@ -34,6 +34,7 @@ export interface PaginationSettings {
   adminGallery: number
   adminPlans: number
   adminSponsors: number
+  adminAnnouncements: number
 }
 
 // --- 2. 默认设置常量 ---
@@ -69,6 +70,7 @@ const defaultPaginationSettings: PaginationSettings = {
   adminGallery: 8,
   adminPlans: 10,
   adminSponsors: 10,
+  adminAnnouncements: 10,
 }
 
 // --- 3. Store 定义 ---
