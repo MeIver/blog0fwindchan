@@ -3,6 +3,51 @@
   <div class="friends-view-container">
     <h2 class="page-title-art">Friends & Sponsors</h2>
     <div class="friends-view">
+      <!-- 友链申请入口 -->
+      <div class="apply-section glass-container">
+        <div class="apply-header">
+          <h3><i class="fas fa-handshake"></i> 申请友链</h3>
+          <button class="apply-toggle-btn" @click="showApplyForm = !showApplyForm">
+            <i class="fas" :class="showApplyForm ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
+          </button>
+        </div>
+        
+        <Transition name="slide-down">
+          <form v-if="showApplyForm" @submit.prevent="handleSubmitRequest" class="apply-form">
+            <div class="form-row">
+              <div class="form-group">
+                <label>站点名称 *</label>
+                <input v-model="applyForm.name" required placeholder="您的站点名称" class="form-input" />
+              </div>
+              <div class="form-group">
+                <label>站点链接 *</label>
+                <input v-model="applyForm.url" required placeholder="https://..." class="form-input" />
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>站点头像 *</label>
+                <input v-model="applyForm.avatar" required placeholder="头像图片URL" class="form-input" />
+              </div>
+              <div class="form-group">
+                <label>联系邮箱 *</label>
+                <input v-model="applyForm.email" type="email" required placeholder="用于通知审核结果" class="form-input" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label>站点描述 *</label>
+              <textarea v-model="applyForm.desc" required placeholder="一句话介绍您的站点..." class="form-input" rows="2"></textarea>
+            </div>
+            <div class="form-footer">
+              <p class="form-tips">💡 请先在您的站点添加本站友链，审核会更快通过哦~</p>
+              <button type="submit" class="submit-btn" :disabled="submittingRequest">
+                {{ submittingRequest ? '提交中...' : '提交申请' }}
+              </button>
+            </div>
+          </form>
+        </Transition>
+      </div>
+
       <FilterBar
         v-model:searchText="searchText"
         :sort-button="sortButton"
@@ -83,15 +128,56 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onErrorCaptured } from 'vue'
+import { computed, onMounted, onErrorCaptured, ref, reactive } from 'vue'
 import { useSearchAndSort } from '@/composables/useSearchAndSort'
 import { useSettingsStore } from '@/views/stores/useSettingsStore'
 import { Friend, useFriendStore } from '@/views/stores/friendStore'
 import { Sponsor, useSponsorStore } from '@/views/stores/sponsorStore'
+import { useFriendRequestStore } from '@/views/stores/friendRequestStore'
+import { useToast } from '@/composables/useToast'
 
 import PaginationControls from '@/components/common/PaginationControls.vue'
 import FilterBar from '@/components/common/FilterBar.vue'
 import LazyImage from '@/components/common/LazyImage.vue'
+
+const { notify } = useToast()
+const friendRequestStore = useFriendRequestStore()
+
+const showApplyForm = ref(false)
+const submittingRequest = ref(false)
+
+const applyForm = reactive({
+  name: '',
+  url: '',
+  avatar: '',
+  email: '',
+  desc: '',
+})
+
+const handleSubmitRequest = async () => {
+  submittingRequest.value = true
+  try {
+    await friendRequestStore.submitRequest(applyForm)
+    notify({
+      type: 'success',
+      message: '友链申请已提交，我们会尽快处理！',
+    })
+    showApplyForm.value = false
+    applyForm.name = ''
+    applyForm.url = ''
+    applyForm.avatar = ''
+    applyForm.email = ''
+    applyForm.desc = ''
+  } catch (e) {
+    notify({
+      type: 'error',
+      title: '提交失败',
+      message: `${e}`,
+    })
+  } finally {
+    submittingRequest.value = false
+  }
+}
 
 import '@/styles/correctContentMargin.css'
 import '@/styles/pageTitleArt.css'
@@ -175,6 +261,134 @@ onErrorCaptured((err, instance, info) => {
 </script>
 
 <style scoped>
+/* ==========================================================================
+   友链申请表单样式
+   ========================================================================== */
+
+.apply-section {
+  margin-bottom: 2rem;
+  padding: 1.5rem;
+}
+
+.apply-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0;
+}
+
+.apply-header h3 {
+  margin: 0;
+  color: var(--accent-color);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.apply-toggle-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+  color: inherit;
+  transition: all 0.3s ease;
+}
+
+.apply-toggle-btn:hover {
+  background: var(--accent-color);
+  color: white;
+}
+
+.apply-form {
+  margin-top: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.form-group label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+.form-input {
+  padding: 0.75rem 1rem;
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font-size: 0.95rem;
+  transition: border-color 0.3s ease;
+  font-family: inherit;
+}
+
+.form-input:focus {
+  outline: none;
+  border-color: var(--accent-color);
+}
+
+.form-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 0.5rem;
+}
+
+.form-tips {
+  font-size: 0.85rem;
+  opacity: 0.7;
+  margin: 0;
+}
+
+.submit-btn {
+  padding: 0.75rem 2rem;
+  border: none;
+  border-radius: 8px;
+  background: var(--accent-color);
+  color: white;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.submit-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 15px rgba(var(--accent-color-rgb), 0.3);
+}
+
+.submit-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.slide-down-enter-active,
+.slide-down-leave-active {
+  transition: all 0.3s ease;
+}
+
+.slide-down-enter-from,
+.slide-down-leave-to {
+  opacity: 0;
+  max-height: 0;
+  transform: translateY(-10px);
+}
+
 /* ==========================================================================
    1. 布局容器基础
    ========================================================================== */
@@ -424,6 +638,16 @@ onErrorCaptured((err, instance, info) => {
    ========================================================================== */
 
 @media (max-width: 768px) {
+  .form-row {
+    grid-template-columns: 1fr;
+  }
+
+  .form-footer {
+    flex-direction: column;
+    gap: 1rem;
+    align-items: stretch;
+  }
+
   .bento-grid {
     grid-template-columns: 1fr;
     grid-auto-rows: auto; /* 移动端回归自动高度 */

@@ -20,9 +20,11 @@ import {
   faCog,
   faHome,
   faPenNib,
+  faFeather,
+  faBullhorn,
 } from '@fortawesome/free-solid-svg-icons'
 
-library.add(faBookOpen, faUsers, faCode, faImages, faPaw, faCog, faHome, faPenNib)
+library.add(faBookOpen, faUsers, faCode, faImages, faPaw, faCog, faHome, faPenNib, faFeather, faBullhorn)
 // 创建Vue应用
 const app = createApp(App)
 
