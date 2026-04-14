@@ -51,6 +51,7 @@ CORS(app)
 # 配置数据库连接（此处使用 SQLite 文件数据库 blog.db）
 app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///blog.db"
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+app.config["JSON_SORT_KEYS"] = False
 
 # JWT（JSON Web Token）相关配置
 # - 密钥从环境变量 `JWT_SECRET_KEY` 读取（建议在生产环境设置该变量）
@@ -374,6 +375,61 @@ class Plan(db.Model):
             "update_date": self.update_date,
             "sort_order": self.sort_order
         }
+
+class Comment(db.Model):
+    """评论模型，用于存储文章评论。
+
+    Attributes:
+        id: 自增主键。
+        article_slug: 关联的文章 slug。
+        author: 评论者昵称。
+        content: 评论内容。
+        date: 评论日期。
+        status: 评论状态，'approved' (已批准) 或 'pending' (待审核)。
+    """
+
+    def __init__(self, article_slug: str, author: str, content: str, status: str = 'approved'):
+        self.article_slug = article_slug
+        self.author = author
+        self.content = content
+        self.status = status
+        self.date = datetime.now().strftime("%Y-%m-%d %H:%M")
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    article_slug: Mapped[str] = mapped_column(String(100), nullable=False)
+    author: Mapped[str] = mapped_column(String(100), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    date: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default='approved')
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "article_slug": self.article_slug,
+            "author": self.author,
+            "content": self.content,
+            "date": self.date,
+            "status": self.status
+        }
+
+class SiteStats(db.Model):
+    """站点统计模型，用于记录总访问量等统计数据。
+
+    Attributes:
+        id: 主键，固定为 1。
+        total_views: 总访问量。
+    """
+
+    def __init__(self):
+        self.total_views = 0
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    total_views: Mapped[int] = mapped_column(Integer, default=0)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "total_views": self.total_views
+        }
     
 # endregion 
 
@@ -563,7 +619,7 @@ def get_contributions() -> Response:
 
 @app.route("/api/plans")
 def get_plans() -> Response:
-    """获取计划看板列表，并应用“7天自动隐藏”逻辑。
+    """获取计划看板列表，并应用"7天自动隐藏"逻辑。
     
     逻辑：返回所有 'todo' 和 'doing' 的项；
     对于 'done' 的项，仅返回更新日期在 7 天内的内容。
@@ -586,6 +642,43 @@ def get_plans() -> Response:
             filtered_plans.append(p.to_dict())
             
     return jsonify(filtered_plans)
+
+@app.route("/api/stats")
+def get_site_stats() -> Response:
+    """获取站点统计数据：文章数、评论数、总访问量。
+
+    Returns:
+        包含统计数据的 JSON 响应。
+    """
+    article_count = db.session.execute(db.select(db.func.count()).select_from(Article)).scalar() or 0
+    comment_count = db.session.execute(db.select(db.func.count()).select_from(Comment)).scalar() or 0
+    
+    stats = db.session.get(SiteStats, 1)
+    total_views = stats.total_views if stats else 0
+    
+    return jsonify({
+        "article_count": article_count,
+        "comment_count": comment_count,
+        "total_views": total_views
+    })
+
+@app.route("/api/stats/increment-views", methods=["POST"])
+def increment_views() -> Response:
+    """增加访问量计数。
+
+    Returns:
+        更新后的访问量。
+    """
+    stats = db.session.get(SiteStats, 1)
+    if not stats:
+        stats = SiteStats()
+        stats.id = 1
+        db.session.add(stats)
+    
+    stats.total_views += 1
+    db.session.commit()
+    
+    return jsonify({"total_views": stats.total_views})
 
 # endregion
 
@@ -766,6 +859,31 @@ def delete_article(slug: str):
     return jsonify({"error": "Not found"}), 404
 
 
+@app.route("/api/articles/batch-delete", methods=["POST"])
+@jwt_required()
+def batch_delete_articles():
+    """批量删除文章（需要 access_token）。
+    
+    请求体 JSON 字段：
+    - slugs: 文章 slug 数组
+    """
+    data = request.json or {}
+    slugs = data.get("slugs", [])
+    
+    if not slugs:
+        return jsonify({"error": "No slugs provided"}), 400
+    
+    deleted_count = 0
+    for slug in slugs:
+        article = Article.query.filter_by(slug=slug).first()
+        if article:
+            db.session.delete(article)
+            deleted_count += 1
+    
+    db.session.commit()
+    return jsonify({"message": f"Deleted {deleted_count} articles", "deleted_count": deleted_count})
+
+
 @app.route("/api/admin/assets", methods=["GET"])
 @jwt_required()
 def get_article_assets():
@@ -888,6 +1006,31 @@ def delete_friend(id):
     db.session.delete(friend)
     db.session.commit()
     return jsonify({"message": "Friend deleted"})
+
+
+@app.route("/api/friends/batch-delete", methods=["POST"])
+@jwt_required()
+def batch_delete_friends():
+    """批量删除友链（需要 access_token）。
+    
+    请求体 JSON 字段：
+    - ids: 友链 ID 数组
+    """
+    data = request.json or {}
+    ids = data.get("ids", [])
+    
+    if not ids:
+        return jsonify({"error": "No IDs provided"}), 400
+    
+    deleted_count = 0
+    for friend_id in ids:
+        friend = db.session.get(Friend, friend_id)
+        if friend:
+            db.session.delete(friend)
+            deleted_count += 1
+    
+    db.session.commit()
+    return jsonify({"message": f"Deleted {deleted_count} friends", "deleted_count": deleted_count})
 
 # endregion
 
