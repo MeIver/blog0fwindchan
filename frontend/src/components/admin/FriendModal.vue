@@ -131,7 +131,7 @@ const handleSubmit = async () => {
       await friendStore.addFriend(payload)
     }
 
-    await friendStore.fetchFriends()
+    await friendStore.fetchFriends(true)
     modalStore.closeFriendModal()
 
     notify({

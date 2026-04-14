@@ -22,8 +22,8 @@ export const useFriendStore = defineStore('friend', () => {
   const loaded = ref(false)
 
   // 获取列表 (保持用 fetch 或换成 api.get 都可以，这里统一换成 api.get 以保持一致)
-  const fetchFriends = async () => {
-    if (loaded.value) return
+  const fetchFriends = async (force: boolean = false) => {
+    if (loaded.value && !force) return
     loading.value = true
     try {
       const response = await api.get('/friends')

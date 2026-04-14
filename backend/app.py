@@ -374,7 +374,78 @@ class Plan(db.Model):
             "update_date": self.update_date,
             "sort_order": self.sort_order
         }
-    
+
+
+class Comment(db.Model):
+    """评论模型，用于存储文章评论。
+
+    Attributes:
+        id: 自增主键。
+        article_id: 关联的文章ID（外键）。
+        author: 评论者昵称。
+        email: 评论者邮箱。
+        content: 评论内容。
+        date: 评论日期。
+        is_approved: 是否已审核通过。
+    """
+
+    def __init__(self, article_id: int, author: str, email: Optional[str], content: str):
+        self.article_id = article_id
+        self.author = author
+        self.email = email
+        self.content = content
+        self.date = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        self.is_approved = True
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    article_id: Mapped[int] = mapped_column(ForeignKey("article.id"), nullable=False)
+    author: Mapped[str] = mapped_column(String(100), nullable=False)
+    email: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    date: Mapped[str] = mapped_column(String(30), nullable=False)
+    is_approved: Mapped[bool] = mapped_column(default=True)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "article_id": self.article_id,
+            "author": self.author,
+            "content": self.content,
+            "date": self.date,
+            "is_approved": self.is_approved
+        }
+
+
+class Visit(db.Model):
+    """访问记录模型，用于统计页面访问量。
+
+    Attributes:
+        id: 自增主键。
+        page: 访问的页面路径。
+        ip: 访问者IP地址。
+        user_agent: 访问者浏览器标识。
+        date: 访问日期时间。
+    """
+
+    def __init__(self, page: str, ip: Optional[str] = None, user_agent: Optional[str] = None):
+        self.page = page
+        self.ip = ip
+        self.user_agent = user_agent
+        self.date = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    page: Mapped[str] = mapped_column(String(200), nullable=False)
+    ip: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    user_agent: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    date: Mapped[str] = mapped_column(String(30), nullable=False)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "page": self.page,
+            "date": self.date
+        }
+
 # endregion 
 
 
@@ -1129,11 +1200,94 @@ def delete_sponsor(id: int):
 
 
 # ==========================================
+# region 📊 数据统计接口
+# ==========================================
+
+@app.route("/api/admin/stats", methods=["GET"])
+@jwt_required()
+def get_admin_stats():
+    """获取后台统计数据：文章数、评论数、总访问量、友链数。
+
+    Returns:
+        包含各项统计数据的 JSON 响应。
+    """
+    article_count = db.session.query(db.func.count(Article.id)).scalar() or 0
+    comment_count = db.session.query(db.func.count(Comment.id)).scalar() or 0
+    visit_count = db.session.query(db.func.count(Visit.id)).scalar() or 0
+    friend_count = db.session.query(db.func.count(Friend.id)).scalar() or 0
+    
+    return jsonify({
+        "article_count": article_count,
+        "comment_count": comment_count,
+        "visit_count": visit_count,
+        "friend_count": friend_count
+    })
+
+# endregion
+
+
+# ==========================================
+# region 🗑️ 批量删除接口
+# ==========================================
+
+@app.route("/api/articles/batch", methods=["DELETE"])
+@jwt_required()
+def batch_delete_articles():
+    """批量删除文章（需要 access_token）。
+    
+    请求体 JSON:
+        ids: 要删除的文章 slug 数组，例如 ["article-1", "article-2"]
+    """
+    data = request.json or {}
+    ids = data.get("ids", [])
+    
+    if not ids:
+        return jsonify({"error": "No articles selected"}), 400
+    
+    deleted_count = 0
+    for slug in ids:
+        article = Article.query.filter_by(slug=slug).first()
+        if article:
+            db.session.delete(article)
+            deleted_count += 1
+    
+    db.session.commit()
+    return jsonify({"message": f"Deleted {deleted_count} articles", "count": deleted_count})
+
+
+@app.route("/api/friends/batch", methods=["DELETE"])
+@jwt_required()
+def batch_delete_friends():
+    """批量删除友链（需要 access_token）。
+    
+    请求体 JSON:
+        ids: 要删除的友链 ID 数组，例如 [1, 2, 3]
+    """
+    data = request.json or {}
+    ids = data.get("ids", [])
+    
+    if not ids:
+        return jsonify({"error": "No friends selected"}), 400
+    
+    deleted_count = 0
+    for friend_id in ids:
+        friend = db.session.get(Friend, int(friend_id))
+        if friend:
+            db.session.delete(friend)
+            deleted_count += 1
+    
+    db.session.commit()
+    return jsonify({"message": f"Deleted {deleted_count} friends", "count": deleted_count})
+
+# endregion
+
+
+# ==========================================
 # region 🏁 启动逻辑与数据初始化
 # ==========================================
 
 def init_default_data():
-    """初始化默认数据：确保分类存在"""
+    """初始化默认数据：确保分类、文章、评论、访问量数据存在"""
     # 这里定义博客需要的默认文章分类
     default_categories = [
         ("frontend", "技术手记"),
@@ -1148,6 +1302,80 @@ def init_default_data():
             print(f"🛠️ 正在初始化缺失的分类: {name} ({slug})...")
             new_cat = Category(slug=slug, name=name)
             db.session.add(new_cat)
+    
+    db.session.commit()
+    
+    # 初始化一些示例文章
+    sample_articles = [
+        ("blog-introduction-0", "欢迎来到我的博客", "2024-01-15", "这是我的第一篇博客文章，很高兴认识你！", "frontend"),
+        ("blog-introduction-1", "关于博客技术栈的选择", "2024-01-20", "这篇文章介绍了我搭建博客时选用的技术栈...", "frontend"),
+        ("how-to-add-color", "如何自定义博客主题色", "2024-02-01", "本教程将指导你如何为博客添加自定义颜色...", "topics"),
+        ("how-to-deploy-on-vps", "VPS部署完全指南", "2024-02-15", "详细介绍如何在VPS上部署这个博客项目...", "frontend"),
+        ("my-first-novel", "我的第一篇短篇小说", "2024-03-01", "这是一个关于星空和旅行的故事...", "novels"),
+    ]
+    
+    for slug, title, date, content, category_slug in sample_articles:
+        article = Article.query.filter_by(slug=slug).first()
+        if not article:
+            cat = Category.query.filter_by(slug=category_slug).first()
+            if cat:
+                print(f"📝 正在初始化示例文章: {title}...")
+                new_article = Article(
+                    slug=slug,
+                    title=title,
+                    date=date,
+                    content=content,
+                    category_id=cat.id,
+                    uid=str(uuid.uuid4())[:8],
+                )
+                db.session.add(new_article)
+    
+    db.session.commit()
+    
+    # 初始化一些示例友链
+    sample_friends = [
+        ("Google", "搜索引擎巨头", "https://google.com", None, ["search", "engine"]),
+        ("GitHub", "代码托管平台", "https://github.com", None, ["dev", "code"]),
+        ("MDN", "Web开发文档", "https://developer.mozilla.org", None, ["doc", "web"]),
+        ("Vue.js", "渐进式JavaScript框架", "https://vuejs.org", None, ["framework", "frontend"]),
+        ("React", "用户界面构建库", "https://react.dev", None, ["library", "frontend"]),
+    ]
+    
+    for name, desc, url, avatar, tags in sample_friends:
+        friend = Friend.query.filter_by(name=name).first()
+        if not friend:
+            print(f"🤝 正在初始化示例友链: {name}...")
+            new_friend = Friend(name=name, desc=desc, url=url, avatar=avatar, tags=tags)
+            db.session.add(new_friend)
+    
+    db.session.commit()
+    
+    # 初始化一些示例评论
+    article1 = Article.query.filter_by(slug="blog-introduction-0").first()
+    if article1:
+        existing_comments = Comment.query.filter_by(article_id=article1.id).count()
+        if existing_comments == 0:
+            sample_comments = [
+                (article1.id, "访客小明", None, "写得很棒！期待更多文章！"),
+                (article1.id, "技术爱好者", "test@example.com", "支持一下，继续加油！"),
+                (article1.id, "匿名用户", None, "这个博客主题很好看呢~"),
+            ]
+            for article_id, author, email, content in sample_comments:
+                print(f"💬 正在初始化示例评论...")
+                new_comment = Comment(article_id=article_id, author=author, email=email, content=content)
+                db.session.add(new_comment)
+    
+    db.session.commit()
+    
+    # 初始化一些示例访问记录
+    visit_count = Visit.query.count()
+    if visit_count < 100:
+        print(f"👀 正在初始化示例访问记录...")
+        pages = ["/", "/articles", "/friends", "/gallery", "/article/frontend/blog-introduction-0"]
+        for i in range(150):
+            page = pages[i % len(pages)]
+            visit = Visit(page=page, ip=f"192.168.1.{i % 255}", user_agent="Mozilla/5.0")
+            db.session.add(visit)
     
     db.session.commit()
 

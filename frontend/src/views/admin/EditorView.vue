@@ -508,10 +508,12 @@ const savePost = async () => {
       if (isNewPost.value) {
         router.replace({ name: 'EditorEdit', params: { category: form.category, slug: form.slug } })
       }
+      // 保存成功后强制刷新文章列表缓存
+      await articleStore.fetchArticleIndex(true)
     }
     notify({
       title: '文章上传成功！(＾▽＾)',
-      message: '如果列表中没有显示或修改未生效，请尝试刷新页面哦！',
+      message: '已自动刷新列表',
       type: 'success',
     })
   } catch (e: unknown) {

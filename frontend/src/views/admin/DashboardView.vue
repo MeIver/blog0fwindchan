@@ -23,14 +23,73 @@
     </div>
 
     <div class="dashboard-content">
+      <!-- 0. 数据概览 -->
+      <div v-if="currentTab === 'overview'" class="tab-content">
+        <div class="list-wrapper">
+          <div v-if="statsLoading" class="loading">加载统计数据中...</div>
+          <div v-else class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-icon articles">
+                <i class="fas fa-file-alt"></i>
+              </div>
+              <div class="stat-info">
+                <div class="stat-number">{{ stats.article_count }}</div>
+                <div class="stat-label">文章总数</div>
+              </div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon comments">
+                <i class="fas fa-comments"></i>
+              </div>
+              <div class="stat-info">
+                <div class="stat-number">{{ stats.comment_count }}</div>
+                <div class="stat-label">评论总数</div>
+              </div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon visits">
+                <i class="fas fa-eye"></i>
+              </div>
+              <div class="stat-info">
+                <div class="stat-number">{{ stats.visit_count }}</div>
+                <div class="stat-label">总访问量</div>
+              </div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon friends">
+                <i class="fas fa-link"></i>
+              </div>
+              <div class="stat-info">
+                <div class="stat-number">{{ stats.friend_count }}</div>
+                <div class="stat-label">友链总数</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- 1. 文章列表 -->
       <div v-if="currentTab === 'articles'" class="tab-content">
         <FilterBar v-model:searchText="articleSearchText" placeholder="搜索文章标题或分类..." />
+        <div class="batch-action-bar" v-if="selectedArticleIds.length > 0">
+          <span>已选择 {{ selectedArticleIds.length }} 篇文章</span>
+          <button @click="batchDeleteArticles" class="batch-delete-btn">
+            <i class="fas fa-trash"></i> 批量删除
+          </button>
+        </div>
         <div class="list-wrapper">
           <div v-if="articleStore.isLoading" class="loading">加载中...</div>
           <table v-else class="data-table">
             <thead>
               <tr>
+                <th class="col-select">
+                  <input
+                    type="checkbox"
+                    :checked="isAllArticlesSelected"
+                    @change="toggleAllArticles"
+                    class="checkbox-input"
+                  />
+                </th>
                 <th class="col-title">标题</th>
                 <th class="col-category">分类</th>
                 <th class="col-date">日期</th>
@@ -39,6 +98,14 @@
             </thead>
             <tbody>
               <tr v-for="article in paginatedArticles" :key="article.id">
+                <td class="col-select">
+                  <input
+                    type="checkbox"
+                    :checked="selectedArticleIds.includes(article.id)"
+                    @change="toggleArticleSelection(article.id)"
+                    class="checkbox-input"
+                  />
+                </td>
                 <td class="col-title" :title="article.title">{{ article.title }}</td>
                 <td class="col-category">
                   <span class="badge">{{ article.category }}</span>
@@ -65,11 +132,25 @@
           v-model:searchText="friendSearchText"
           placeholder="搜索友链名称、链接或描述..."
         />
+        <div class="batch-action-bar" v-if="selectedFriendIds.length > 0">
+          <span>已选择 {{ selectedFriendIds.length }} 条友链</span>
+          <button @click="batchDeleteFriends" class="batch-delete-btn">
+            <i class="fas fa-trash"></i> 批量删除
+          </button>
+        </div>
         <div class="list-wrapper">
           <div v-if="friendStore.loading" class="loading">加载中...</div>
           <table v-else class="data-table">
             <thead>
               <tr>
+                <th class="col-select">
+                  <input
+                    type="checkbox"
+                    :checked="isAllFriendsSelected"
+                    @change="toggleAllFriends"
+                    class="checkbox-input"
+                  />
+                </th>
                 <th class="col-name">名称</th>
                 <th class="col-url">链接</th>
                 <th class="col-desc">描述</th>
@@ -78,6 +159,14 @@
             </thead>
             <tbody>
               <tr v-for="friend in paginatedFriends" :key="friend.id">
+                <td class="col-select">
+                  <input
+                    type="checkbox"
+                    :checked="selectedFriendIds.includes(friend.id)"
+                    @change="toggleFriendSelection(friend.id)"
+                    class="checkbox-input"
+                  />
+                </td>
                 <td class="col-name">
                   <div class="flex-center">
                     <img :src="friend.avatar || '/favicon.png'" class="mini-avatar" />
@@ -256,13 +345,35 @@ const sponsorStore = useSponsorStore()
 
 // Tabs 配置
 const tabs = [
+  { key: 'overview', label: '数据概览' },
   { key: 'articles', label: '文章管理' },
   { key: 'gallery', label: '画廊管理' },
   { key: 'friends', label: '友链管理' },
   { key: 'sponsors', label: '投喂管理' },
   { key: 'plans', label: '计划管理' },
 ] as const
-const currentTab = ref<(typeof tabs)[number]['key']>('articles')
+const currentTab = ref<(typeof tabs)[number]['key']>('overview')
+
+// --- 统计数据 ---
+const stats = ref({
+  article_count: 0,
+  comment_count: 0,
+  visit_count: 0,
+  friend_count: 0,
+})
+const statsLoading = ref(false)
+
+const fetchStats = async () => {
+  statsLoading.value = true
+  try {
+    const res = await api.get('/admin/stats')
+    stats.value = res.data
+  } catch (error) {
+    console.error('获取统计数据失败:', error)
+  } finally {
+    statsLoading.value = false
+  }
+}
 
 // --- 数据加载 ---
 onMounted(() => {
@@ -270,8 +381,9 @@ onMounted(() => {
 })
 
 const refreshAllData = () => {
-  articleStore.fetchArticleIndex()
-  friendStore.fetchFriends()
+  fetchStats()
+  articleStore.fetchArticleIndex(true) // 强制刷新
+  friendStore.fetchFriends(true) // 强制刷新
   artworkStore.fetchArtworks()
   activityStore.fetchPlans()
   sponsorStore.fetchSponsors()
@@ -280,6 +392,8 @@ const refreshAllData = () => {
 // --- 顶部按钮逻辑 ---
 const createButtonText = computed(() => {
   switch (currentTab.value) {
+    case 'overview':
+      return '刷新数据'
     case 'friends':
       return '有新朋友'
     case 'gallery':
@@ -294,6 +408,7 @@ const createButtonText = computed(() => {
 })
 
 const createButtonIcon = computed(() => {
+  if (currentTab.value === 'overview') return 'fa-sync'
   if (currentTab.value === 'gallery') return 'fa-image'
   if (currentTab.value === 'plans') return 'fa-list-check'
   if (currentTab.value === 'sponsors') return 'fa-gift'
@@ -301,7 +416,10 @@ const createButtonIcon = computed(() => {
 })
 
 const handleCreate = () => {
-  if (currentTab.value === 'articles') {
+  if (currentTab.value === 'overview') {
+    refreshAllData()
+    notify({ type: 'success', message: '数据已刷新！' })
+  } else if (currentTab.value === 'articles') {
     router.push({ name: 'EditorCreate' })
   } else if (currentTab.value === 'friends') {
     modalStore.openFriendModal(null)
@@ -315,6 +433,102 @@ const handleCreate = () => {
 }
 
 // =========================================
+// 批量选择功能
+// =========================================
+
+// --- 文章批量选择 ---
+const selectedArticleIds = ref<string[]>([])
+
+const toggleArticleSelection = (id: string) => {
+  const index = selectedArticleIds.value.indexOf(id)
+  if (index > -1) {
+    selectedArticleIds.value.splice(index, 1)
+  } else {
+    selectedArticleIds.value.push(id)
+  }
+}
+
+const toggleAllArticles = () => {
+  if (selectedArticleIds.value.length === paginatedArticles.value.length) {
+    selectedArticleIds.value = []
+  } else {
+    selectedArticleIds.value = paginatedArticles.value.map((a) => a.id)
+  }
+}
+
+const isAllArticlesSelected = computed(() => {
+  return (
+    paginatedArticles.value.length > 0 &&
+    selectedArticleIds.value.length === paginatedArticles.value.length
+  )
+})
+
+const batchDeleteArticles = async () => {
+  if (selectedArticleIds.value.length === 0) {
+    notify({ type: 'info', message: '请先选择要删除的文章！' })
+    return
+  }
+
+  const isConfirmed = await confirm(
+    `将会永久删除 ${selectedArticleIds.value.length} 篇文章！`,
+    '确定批量删除吗OAO？',
+  )
+
+  if (isConfirmed) {
+    await api.delete('/articles/batch', { data: { ids: selectedArticleIds.value } })
+    await articleStore.fetchArticleIndex(true)
+    selectedArticleIds.value = []
+    notifyDeleteSuccess()
+  }
+}
+
+// --- 友链批量选择 ---
+const selectedFriendIds = ref<string[]>([])
+
+const toggleFriendSelection = (id: string) => {
+  const index = selectedFriendIds.value.indexOf(id)
+  if (index > -1) {
+    selectedFriendIds.value.splice(index, 1)
+  } else {
+    selectedFriendIds.value.push(id)
+  }
+}
+
+const toggleAllFriends = () => {
+  if (selectedFriendIds.value.length === paginatedFriends.value.length) {
+    selectedFriendIds.value = []
+  } else {
+    selectedFriendIds.value = paginatedFriends.value.map((f) => f.id)
+  }
+}
+
+const isAllFriendsSelected = computed(() => {
+  return (
+    paginatedFriends.value.length > 0 &&
+    selectedFriendIds.value.length === paginatedFriends.value.length
+  )
+})
+
+const batchDeleteFriends = async () => {
+  if (selectedFriendIds.value.length === 0) {
+    notify({ type: 'info', message: '请先选择要删除的友链！' })
+    return
+  }
+
+  const isConfirmed = await confirm(
+    `将会永久删除 ${selectedFriendIds.value.length} 条友链！`,
+    '确定批量删除吗OAO？',
+  )
+
+  if (isConfirmed) {
+    await api.delete('/friends/batch', { data: { ids: selectedFriendIds.value } })
+    await friendStore.fetchFriends(true)
+    selectedFriendIds.value = []
+    notifyDeleteSuccess()
+  }
+}
+
+// =========================================
 // 搜索与分页逻辑
 // =========================================
 
@@ -323,6 +537,18 @@ const articleSearchText = ref('')
 const articlePage = ref(1)
 // 使用后台专属配置
 const articlePageSize = computed(() => settingsStore.pagination.adminArticles)
+
+watch(
+  () => currentTab.value,
+  (newTab) => {
+    if (newTab !== 'articles') {
+      selectedArticleIds.value = []
+    }
+    if (newTab !== 'friends') {
+      selectedFriendIds.value = []
+    }
+  },
+)
 
 const allArticles = computed<ArticleWithCategory[]>(() => {
   return Object.entries(articleStore.articles).flatMap(([category, articles]) =>
@@ -524,7 +750,7 @@ const deleteArticle = async (article: ArticleWithCategory) => {
 
   if (isConfirmed) {
     await api.delete(`/articles/${article.id}`)
-    await articleStore.fetchArticleIndex()
+    await articleStore.fetchArticleIndex(true)
     notifyDeleteSuccess()
   }
 }
@@ -535,7 +761,7 @@ const deleteFriend = async (id: string) => {
 
   if (isConfirmed) {
     await friendStore.deleteFriend(id)
-    await friendStore.fetchFriends()
+    await friendStore.fetchFriends(true)
     notifyDeleteSuccess()
   }
 }
@@ -626,6 +852,182 @@ const deleteSponsor = async (id: number) => {
 </script>
 
 <style scoped>
+/* =========================================
+ 0. 数据概览统计卡片
+ ========================================= */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1.5rem;
+  padding: 0;
+}
+
+.stat-card {
+  background: rgba(255, 255, 255, 0.75);
+  backdrop-filter: blur(10px);
+  border-radius: 12px;
+  padding: 1.5rem;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  transition: all 0.3s var(--aero-animation);
+  position: relative;
+  overflow: hidden;
+}
+
+.dark-theme .stat-card {
+  background: rgba(0, 0, 0, 0.6);
+  border-color: rgba(255, 255, 255, 0.05);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.2);
+}
+
+.stat-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.stat-card:nth-child(1)::before {
+  background: linear-gradient(90deg, #0077ff, #00bbff);
+}
+.stat-card:nth-child(2)::before {
+  background: linear-gradient(90deg, #ff6b6b, #ff8e8e);
+}
+.stat-card:nth-child(3)::before {
+  background: linear-gradient(90deg, #43e97b, #65d6a6);
+}
+.stat-card:nth-child(4)::before {
+  background: linear-gradient(90deg, #a855f7, #c084fc);
+}
+
+.stat-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+}
+
+.stat-card:hover::before {
+  opacity: 1;
+}
+
+.stat-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.stat-icon.articles {
+  background: rgba(0, 119, 255, 0.15);
+  color: #0077ff;
+}
+
+.stat-icon.comments {
+  background: rgba(255, 107, 107, 0.15);
+  color: #ff6b6b;
+}
+
+.stat-icon.visits {
+  background: rgba(67, 233, 123, 0.15);
+  color: #10b981;
+}
+
+.stat-icon.friends {
+  background: rgba(168, 85, 247, 0.15);
+  color: #a855f7;
+}
+
+.stat-info {
+  text-align: left;
+}
+
+.stat-number {
+  font-size: 2.5rem;
+  font-weight: 700;
+  color: var(--text-color-primary);
+  line-height: 1;
+  margin-bottom: 0.5rem;
+}
+
+.stat-label {
+  font-size: 0.95rem;
+  color: var(--text-color-secondary);
+  font-weight: 500;
+}
+
+/* =========================================
+ 0.5. 批量操作栏与复选框
+ ========================================= */
+.batch-action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.875rem 1rem;
+  margin-bottom: 1rem;
+  background: rgba(255, 107, 107, 0.1);
+  border: 1px solid rgba(255, 107, 107, 0.3);
+  border-radius: 12px;
+  color: #ff6b6b;
+  font-weight: 500;
+  animation: slideDown 0.3s var(--aero-animation);
+  backdrop-filter: blur(10px);
+}
+
+.dark-theme .batch-action-bar {
+  background: rgba(255, 107, 107, 0.15);
+  border-color: rgba(255, 107, 107, 0.25);
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.batch-delete-btn {
+  background: #ff6b6b;
+  border: none;
+  color: white;
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 500;
+  transition: all 0.2s var(--aero-animation);
+  font-size: 0.9rem;
+}
+
+.batch-delete-btn:hover {
+  background: #ff5252;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(255, 107, 107, 0.3);
+}
+
+.col-select {
+  width: 50px;
+  min-width: 50px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.checkbox-input {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+  accent-color: #0077ff;
+}
+
 /* =========================================
  1. 基础布局容器
  ========================================= */
