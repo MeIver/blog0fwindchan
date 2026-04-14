@@ -17,20 +17,62 @@
     </div>
 
     <!-- 动态操作按钮：根据当前 Tab 变化 -->
-    <div class="action-area" @click="handleCreate">
+    <div v-if="currentTab !== 'stats'" class="action-area" @click="handleCreate">
       <i class="fas" :class="createButtonIcon"></i>
       <span>&ensp;{{ createButtonText }}</span>
     </div>
 
     <div class="dashboard-content">
+      <!-- 0. 数据统计仪表盘 -->
+      <div v-if="currentTab === 'stats'" class="tab-content">
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-icon">
+              <i class="fas fa-file-alt"></i>
+            </div>
+            <div class="stat-info">
+              <div class="stat-value">{{ statsStore.stats.articleCount }}</div>
+              <div class="stat-label">文章总数</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon">
+              <i class="fas fa-comments"></i>
+            </div>
+            <div class="stat-info">
+              <div class="stat-value">{{ statsStore.stats.commentCount }}</div>
+              <div class="stat-label">评论总数</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon">
+              <i class="fas fa-eye"></i>
+            </div>
+            <div class="stat-info">
+              <div class="stat-value">{{ formatNumber(statsStore.stats.totalVisits) }}</div>
+              <div class="stat-label">总访问量</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- 1. 文章列表 -->
       <div v-if="currentTab === 'articles'" class="tab-content">
         <FilterBar v-model:searchText="articleSearchText" placeholder="搜索文章标题或分类..." />
+        <div class="batch-actions" v-if="selectedArticles.length > 0">
+          <span class="selected-count">已选择 {{ selectedArticles.length }} 篇文章</span>
+          <button @click="batchDeleteArticles" class="batch-delete-btn">
+            <i class="fas fa-trash"></i> 批量删除
+          </button>
+        </div>
         <div class="list-wrapper">
           <div v-if="articleStore.isLoading" class="loading">加载中...</div>
           <table v-else class="data-table">
             <thead>
               <tr>
+                <th class="col-checkbox">
+                  <input type="checkbox" @change="toggleAllArticles" :checked="isAllArticlesSelected" />
+                </th>
                 <th class="col-title">标题</th>
                 <th class="col-category">分类</th>
                 <th class="col-date">日期</th>
@@ -39,6 +81,9 @@
             </thead>
             <tbody>
               <tr v-for="article in paginatedArticles" :key="article.id">
+                <td class="col-checkbox">
+                  <input type="checkbox" :value="article.id" v-model="selectedArticles" />
+                </td>
                 <td class="col-title" :title="article.title">{{ article.title }}</td>
                 <td class="col-category">
                   <span class="badge">{{ article.category }}</span>
@@ -65,11 +110,20 @@
           v-model:searchText="friendSearchText"
           placeholder="搜索友链名称、链接或描述..."
         />
+        <div class="batch-actions" v-if="selectedFriends.length > 0">
+          <span class="selected-count">已选择 {{ selectedFriends.length }} 个友链</span>
+          <button @click="batchDeleteFriends" class="batch-delete-btn">
+            <i class="fas fa-trash"></i> 批量删除
+          </button>
+        </div>
         <div class="list-wrapper">
           <div v-if="friendStore.loading" class="loading">加载中...</div>
           <table v-else class="data-table">
             <thead>
               <tr>
+                <th class="col-checkbox">
+                  <input type="checkbox" @change="toggleAllFriends" :checked="isAllFriendsSelected" />
+                </th>
                 <th class="col-name">名称</th>
                 <th class="col-url">链接</th>
                 <th class="col-desc">描述</th>
@@ -78,6 +132,9 @@
             </thead>
             <tbody>
               <tr v-for="friend in paginatedFriends" :key="friend.id">
+                <td class="col-checkbox">
+                  <input type="checkbox" :value="friend.id" v-model="selectedFriends" />
+                </td>
                 <td class="col-name">
                   <div class="flex-center">
                     <img :src="friend.avatar || '/favicon.png'" class="mini-avatar" />
@@ -230,6 +287,7 @@ import { useArticleContent } from '@/composables/useArticleContent'
 import { PlanItem, useActivityStore } from '@/views/stores/activityStore'
 import { useSponsorStore } from '@/views/stores/sponsorStore'
 import { useToast } from '@/composables/useToast'
+import { useStatsStore } from '@/views/stores/statsStore'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -253,16 +311,18 @@ const modalStore = useGlobalModalStore()
 const settingsStore = useSettingsStore()
 const activityStore = useActivityStore()
 const sponsorStore = useSponsorStore()
+const statsStore = useStatsStore()
 
 // Tabs 配置
 const tabs = [
+  { key: 'stats', label: '数据统计' },
   { key: 'articles', label: '文章管理' },
   { key: 'gallery', label: '画廊管理' },
   { key: 'friends', label: '友链管理' },
   { key: 'sponsors', label: '投喂管理' },
   { key: 'plans', label: '计划管理' },
 ] as const
-const currentTab = ref<(typeof tabs)[number]['key']>('articles')
+const currentTab = ref<(typeof tabs)[number]['key']>('stats')
 
 // --- 数据加载 ---
 onMounted(() => {
@@ -275,6 +335,7 @@ const refreshAllData = () => {
   artworkStore.fetchArtworks()
   activityStore.fetchPlans()
   sponsorStore.fetchSponsors()
+  statsStore.fetchStats()
 }
 
 // --- 顶部按钮逻辑 ---
@@ -511,6 +572,46 @@ const notifyDeleteSuccess = () => {
   })
 }
 
+const formatNumber = (num: number): string => {
+  if (num >= 10000) {
+    return (num / 10000).toFixed(1) + 'w'
+  }
+  return num.toString()
+}
+
+// --- 批量选择逻辑 ---
+const selectedArticles = ref<string[]>([])
+const selectedFriends = ref<string[]>([])
+
+const isAllArticlesSelected = computed(() => {
+  return paginatedArticles.value.length > 0 && selectedArticles.value.length === paginatedArticles.value.length
+})
+
+const isAllFriendsSelected = computed(() => {
+  return paginatedFriends.value.length > 0 && selectedFriends.value.length === paginatedFriends.value.length
+})
+
+const toggleAllArticles = () => {
+  if (isAllArticlesSelected.value) {
+    selectedArticles.value = []
+  } else {
+    selectedArticles.value = paginatedArticles.value.map(a => a.id)
+  }
+}
+
+const toggleAllFriends = () => {
+  if (isAllFriendsSelected.value) {
+    selectedFriends.value = []
+  } else {
+    selectedFriends.value = paginatedFriends.value.map(f => f.id)
+  }
+}
+
+watch(currentTab, () => {
+  selectedArticles.value = []
+  selectedFriends.value = []
+})
+
 // --- 文章操作 ---
 const editArticle = (article: ArticleWithCategory) => {
   router.push({ name: 'EditorEdit', params: { category: article.category, slug: article.id } })
@@ -525,7 +626,31 @@ const deleteArticle = async (article: ArticleWithCategory) => {
   if (isConfirmed) {
     await api.delete(`/articles/${article.id}`)
     await articleStore.fetchArticleIndex()
+    statsStore.fetchStats()
     notifyDeleteSuccess()
+  }
+}
+
+const batchDeleteArticles = async () => {
+  const isConfirmed = await confirm(
+    `确定删除选中的 ${selectedArticles.value.length} 篇文章吗？`,
+    '批量删除确认'
+  )
+
+  if (isConfirmed) {
+    try {
+      await api.post('/articles/batch-delete', { slugs: selectedArticles.value })
+      selectedArticles.value = []
+      await articleStore.fetchArticleIndex()
+      statsStore.fetchStats()
+      notifyDeleteSuccess()
+    } catch (error) {
+      notify({
+        type: 'error',
+        title: '批量删除失败',
+        message: `${error}`
+      })
+    }
   }
 }
 
@@ -536,7 +661,31 @@ const deleteFriend = async (id: string) => {
   if (isConfirmed) {
     await friendStore.deleteFriend(id)
     await friendStore.fetchFriends()
+    statsStore.fetchStats()
     notifyDeleteSuccess()
+  }
+}
+
+const batchDeleteFriends = async () => {
+  const isConfirmed = await confirm(
+    `确定删除选中的 ${selectedFriends.value.length} 个友链吗？`,
+    '批量删除确认'
+  )
+
+  if (isConfirmed) {
+    try {
+      await api.post('/friends/batch-delete', { ids: selectedFriends.value.map(id => parseInt(id)) })
+      selectedFriends.value = []
+      await friendStore.fetchFriends()
+      statsStore.fetchStats()
+      notifyDeleteSuccess()
+    } catch (error) {
+      notify({
+        type: 'error',
+        title: '批量删除失败',
+        message: `${error}`
+      })
+    }
   }
 }
 
@@ -642,7 +791,117 @@ const deleteSponsor = async (id: number) => {
 }
 
 /* =========================================
- 2. 顶部操作区
+ 2. 统计卡片
+ ========================================= */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1.5rem;
+  padding: 1rem;
+}
+
+.stat-card {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.5rem;
+  background: rgba(255, 255, 255, 0.75);
+  border-radius: 12px;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.04);
+  backdrop-filter: blur(10px);
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.dark-theme .stat-card {
+  background: rgba(0, 0, 0, 0.6);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.2);
+}
+
+.stat-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 32px rgba(0, 119, 255, 0.15);
+}
+
+.stat-icon {
+  width: 60px;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #0077ff 0%, #00c6ff 100%);
+  color: white;
+  font-size: 1.5rem;
+}
+
+.stat-info {
+  flex: 1;
+}
+
+.stat-value {
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--text-color);
+  line-height: 1.2;
+}
+
+.stat-label {
+  font-size: 0.9rem;
+  color: var(--text-color-secondary);
+  margin-top: 0.25rem;
+}
+
+/* =========================================
+ 3. 批量操作
+ ========================================= */
+.batch-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 1rem;
+  margin-bottom: 0.5rem;
+  background: rgba(0, 119, 255, 0.1);
+  border-radius: 8px;
+  border: 1px solid rgba(0, 119, 255, 0.2);
+}
+
+.selected-count {
+  font-weight: 500;
+  color: #0077ff;
+}
+
+.batch-delete-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  background: #ff6b6b;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 500;
+  transition: all 0.2s ease;
+}
+
+.batch-delete-btn:hover {
+  background: #ee5a5a;
+  transform: translateY(-1px);
+}
+
+.col-checkbox {
+  width: 40px;
+  text-align: center;
+}
+
+.col-checkbox input {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+
+/* =========================================
+ 4. 顶部操作区
  ========================================= */
 
 .action-area {
