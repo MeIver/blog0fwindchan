@@ -216,7 +216,154 @@
         </div>
         <PaginationControls :pagination="sponsorPagination" />
       </div>
+
+      <!-- 6. 公告列表 -->
+      <div v-else-if="currentTab === 'announcements'" class="tab-content">
+        <FilterBar v-model:searchText="announcementSearchText" placeholder="搜索公告标题或内容..." />
+        <div class="list-wrapper">
+          <div v-if="announcementStore.loading" class="loading">加载中...</div>
+          <table v-else class="data-table">
+            <thead>
+              <tr>
+                <th class="col-title">标题</th>
+                <th class="col-type">类型</th>
+                <th class="col-status">状态</th>
+                <th class="col-date">创建时间</th>
+                <th class="col-action">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="announcement in paginatedAnnouncements" :key="announcement.id">
+                <td class="col-title" :title="announcement.title">{{ announcement.title }}</td>
+                <td class="col-type">
+                  <span class="badge" :class="`badge-${announcement.type}`">
+                    {{ announcement.type === 'info' ? '信息' : announcement.type === 'warning' ? '警告' : announcement.type === 'success' ? '成功' : '错误' }}
+                  </span>
+                </td>
+                <td class="col-status">
+                  <button 
+                    class="status-toggle" 
+                    :class="{ active: announcement.is_active }"
+                    @click="toggleAnnouncementStatus(announcement)"
+                  >
+                    {{ announcement.is_active ? '启用' : '禁用' }}
+                  </button>
+                </td>
+                <td class="col-date">{{ announcement.created_at?.split('T')[0] || '-' }}</td>
+                <td class="action-cell col-action">
+                  <button @click="editAnnouncement(announcement)" class="icon-btn edit">
+                    <i class="fas fa-pen"></i>
+                  </button>
+                  <button @click="deleteAnnouncement(announcement.id)" class="icon-btn del">
+                    <i class="fas fa-trash"></i>
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <PaginationControls :pagination="announcementPagination" />
+      </div>
+
+      <!-- 7. 碎碎念列表 -->
+      <div v-else-if="currentTab === 'moments'" class="tab-content">
+        <FilterBar v-model:searchText="momentSearchText" placeholder="搜索碎碎念内容..." />
+        <div class="list-wrapper">
+          <div v-if="momentStore.loading" class="loading">加载中...</div>
+          <div v-else class="moments-grid">
+            <div v-for="moment in paginatedMoments" :key="moment.id" class="moment-item">
+              <div class="moment-content">{{ moment.content }}</div>
+              <div class="moment-meta">
+                <span class="moment-time">{{ moment.created_at?.split('T')[0] || '-' }}</span>
+                <span v-if="moment.mood" class="moment-mood">{{ moment.mood }}</span>
+                <span v-if="!moment.is_public" class="moment-private">
+                  <i class="fas fa-lock"></i> 私密
+                </span>
+              </div>
+              <div class="moment-actions">
+                <button @click="editMoment(moment)" class="icon-btn edit">
+                  <i class="fas fa-pen"></i>
+                </button>
+                <button @click="deleteMoment(moment.id)" class="icon-btn del">
+                  <i class="fas fa-trash"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <PaginationControls :pagination="momentPagination" />
+      </div>
+
+      <!-- 8. 友链申请列表 -->
+      <div v-else-if="currentTab === 'friendRequests'" class="tab-content">
+        <FilterBar v-model:searchText="requestSearchText" placeholder="搜索申请人或链接..." />
+        <div class="list-wrapper">
+          <div v-if="friendRequestStore.loading" class="loading">加载中...</div>
+          <table v-else class="data-table">
+            <thead>
+              <tr>
+                <th class="col-name">申请人</th>
+                <th class="col-url">网站链接</th>
+                <th class="col-status">状态</th>
+                <th class="col-date">申请时间</th>
+                <th class="col-action">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="request in paginatedRequests" :key="request.id">
+                <td class="col-name">
+                  <div class="flex-center">
+                    <img :src="request.avatar || '/favicon.png'" class="mini-avatar" />
+                    <span class="text-truncate">{{ request.name }}</span>
+                  </div>
+                </td>
+                <td class="col-url url-col" :title="request.url">{{ request.url }}</td>
+                <td class="col-status">
+                  <span class="badge" :class="`badge-${request.status}`">
+                    {{ request.status === 'pending' ? '待审核' : request.status === 'approved' ? '已通过' : '已拒绝' }}
+                  </span>
+                </td>
+                <td class="col-date">{{ request.created_at?.split('T')[0] || '-' }}</td>
+                <td class="action-cell col-action">
+                  <button 
+                    v-if="request.status === 'pending'" 
+                    @click="approveFriendRequest(request)" 
+                    class="icon-btn edit"
+                    title="批准"
+                  >
+                    <i class="fas fa-check"></i>
+                  </button>
+                  <button 
+                    v-if="request.status === 'pending'" 
+                    @click="rejectFriendRequest(request)" 
+                    class="icon-btn del"
+                    title="拒绝"
+                  >
+                    <i class="fas fa-times"></i>
+                  </button>
+                  <button @click="deleteFriendRequest(request.id)" class="icon-btn del" title="删除">
+                    <i class="fas fa-trash"></i>
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <PaginationControls :pagination="requestPagination" />
+      </div>
     </div>
+
+    <!-- 模态框 -->
+    <AnnouncementModal
+      :show="showAnnouncementModal"
+      :announcement="editingAnnouncement"
+      @close="showAnnouncementModal = false"
+    />
+    <MomentModal
+      :show="showMomentModal"
+      :moment="editingMoment"
+      @close="showMomentModal = false"
+    />
   </div>
 </template>
 
@@ -229,15 +376,19 @@ import { useSettingsStore } from '@/views/stores/useSettingsStore'
 import { useArticleContent } from '@/composables/useArticleContent'
 import { PlanItem, useActivityStore } from '@/views/stores/activityStore'
 import { useSponsorStore } from '@/views/stores/sponsorStore'
+import { useAnnouncementStore, useMomentStore, useFriendRequestStore } from '@/views/stores/socialStore'
 import { useToast } from '@/composables/useToast'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import PaginationControls from '@/components/common/PaginationControls.vue'
 import FilterBar from '@/components/common/FilterBar.vue'
+import AnnouncementModal from '@/components/admin/AnnouncementModal.vue'
+import MomentModal from '@/components/admin/MomentModal.vue'
 import api from '@/api'
 
 import '@/styles/pageTitleArt.css'
+import type { Announcement, Moment, FriendLinkRequest } from '@/types/social'
 
 type ArticleWithCategory = ArticleSummary & { category: string }
 
@@ -253,14 +404,26 @@ const modalStore = useGlobalModalStore()
 const settingsStore = useSettingsStore()
 const activityStore = useActivityStore()
 const sponsorStore = useSponsorStore()
+const announcementStore = useAnnouncementStore()
+const momentStore = useMomentStore()
+const friendRequestStore = useFriendRequestStore()
+
+// Modal states
+const showAnnouncementModal = ref(false)
+const editingAnnouncement = ref<Announcement | null>(null)
+const showMomentModal = ref(false)
+const editingMoment = ref<Moment | null>(null)
 
 // Tabs 配置
 const tabs = [
   { key: 'articles', label: '文章管理' },
   { key: 'gallery', label: '画廊管理' },
   { key: 'friends', label: '友链管理' },
+  { key: 'friendRequests', label: '友链申请' },
   { key: 'sponsors', label: '投喂管理' },
   { key: 'plans', label: '计划管理' },
+  { key: 'announcements', label: '公告管理' },
+  { key: 'moments', label: '碎碎念' },
 ] as const
 const currentTab = ref<(typeof tabs)[number]['key']>('articles')
 
@@ -275,6 +438,9 @@ const refreshAllData = () => {
   artworkStore.fetchArtworks()
   activityStore.fetchPlans()
   sponsorStore.fetchSponsors()
+  announcementStore.fetchAnnouncements(true)
+  momentStore.fetchMoments(true)
+  friendRequestStore.fetchRequests()
 }
 
 // --- 顶部按钮逻辑 ---
@@ -282,12 +448,18 @@ const createButtonText = computed(() => {
   switch (currentTab.value) {
     case 'friends':
       return '有新朋友'
+    case 'friendRequests':
+      return '友链申请'
     case 'gallery':
       return '传新作品'
     case 'plans':
       return '定新计划'
     case 'sponsors':
       return '感谢投喂'
+    case 'announcements':
+      return '发新公告'
+    case 'moments':
+      return '写碎碎念'
     default:
       return '写新文章'
   }
@@ -297,6 +469,9 @@ const createButtonIcon = computed(() => {
   if (currentTab.value === 'gallery') return 'fa-image'
   if (currentTab.value === 'plans') return 'fa-list-check'
   if (currentTab.value === 'sponsors') return 'fa-gift'
+  if (currentTab.value === 'announcements') return 'fa-bullhorn'
+  if (currentTab.value === 'moments') return 'fa-feather-alt'
+  if (currentTab.value === 'friendRequests') return 'fa-user-plus'
   return 'fa-pencil-alt'
 })
 
@@ -305,10 +480,18 @@ const handleCreate = () => {
     router.push({ name: 'EditorCreate' })
   } else if (currentTab.value === 'friends') {
     modalStore.openFriendModal(null)
+  } else if (currentTab.value === 'friendRequests') {
+    notify({ type: 'info', message: '友链申请由访客在前台提交，这里仅用于审核~' })
   } else if (currentTab.value === 'plans') {
     modalStore.openPlanModal(null)
   } else if (currentTab.value === 'sponsors') {
     modalStore.openSponsorModal(null)
+  } else if (currentTab.value === 'announcements') {
+    editingAnnouncement.value = null
+    showAnnouncementModal.value = true
+  } else if (currentTab.value === 'moments') {
+    editingMoment.value = null
+    showMomentModal.value = true
   } else {
     modalStore.openArtworkModal(null)
   }
@@ -623,6 +806,169 @@ const deleteSponsor = async (id: number) => {
     notifyDeleteSuccess()
   }
 }
+
+// --- 公告操作 ---
+const editAnnouncement = (announcement: Announcement) => {
+  editingAnnouncement.value = announcement
+  showAnnouncementModal.value = true
+}
+
+const deleteAnnouncement = async (id: number) => {
+  const isConfirmed = await confirm('将会永久消失！（真的很久！）', '确定要删除这条公告吗OAO？')
+  if (isConfirmed) {
+    await announcementStore.deleteAnnouncement(id)
+    notifyDeleteSuccess()
+  }
+}
+
+const toggleAnnouncementStatus = async (announcement: Announcement) => {
+  await announcementStore.updateAnnouncement(announcement.id, {
+    is_active: !announcement.is_active
+  })
+}
+
+// --- 说说操作 ---
+const editMoment = (moment: Moment) => {
+  editingMoment.value = moment
+  showMomentModal.value = true
+}
+
+const deleteMoment = async (id: number) => {
+  const isConfirmed = await confirm('将会永久消失！（真的很久！）', '确定要删除这条碎碎念吗OAO？')
+  if (isConfirmed) {
+    await momentStore.deleteMoment(id)
+    notifyDeleteSuccess()
+  }
+}
+
+// --- 友链申请操作 ---
+const approveFriendRequest = async (request: FriendLinkRequest) => {
+  const isConfirmed = await confirm('批准后将在友链列表中显示', '确定批准该友链申请吗？')
+  if (isConfirmed) {
+    await friendRequestStore.approveRequest(request.id)
+    await friendStore.fetchFriends()
+    notify({ type: 'success', message: '友链已添加' })
+  }
+}
+
+const rejectFriendRequest = async (request: FriendLinkRequest) => {
+  const isConfirmed = await confirm('拒绝后申请人将无法再次提交相同链接', '确定拒绝该友链申请吗？')
+  if (isConfirmed) {
+    await friendRequestStore.rejectRequest(request.id)
+    notify({ type: 'info', message: '已拒绝该申请' })
+  }
+}
+
+const deleteFriendRequest = async (id: number) => {
+  const isConfirmed = await confirm('将会永久消失！（真的很久！）', '确定要删除这条申请记录吗OAO？')
+  if (isConfirmed) {
+    await friendRequestStore.deleteRequest(id)
+    notifyDeleteSuccess()
+  }
+}
+
+// --- 搜索与分页：公告 ---
+const announcementSearchText = ref('')
+const announcementPage = ref(1)
+const announcementPageSize = computed(() => settingsStore.pagination.adminArticles)
+
+const filteredAnnouncements = computed(() => {
+  const text = announcementSearchText.value.toLowerCase()
+  if (!text) return announcementStore.announcements
+  return announcementStore.announcements.filter(
+    (a) => a.title.toLowerCase().includes(text) || a.content.toLowerCase().includes(text)
+  )
+})
+
+const paginatedAnnouncements = computed(() => {
+  const start = (announcementPage.value - 1) * announcementPageSize.value
+  const end = start + announcementPageSize.value
+  return filteredAnnouncements.value.slice(start, end)
+})
+
+const announcementPagination = computed(() => ({
+  currentPage: announcementPage.value,
+  totalPages: Math.ceil(filteredAnnouncements.value.length / announcementPageSize.value) || 1,
+  prevPage: () => {
+    if (announcementPage.value > 1) announcementPage.value--
+  },
+  nextPage: () => {
+    if (announcementPage.value < announcementPagination.value.totalPages) announcementPage.value++
+  },
+}))
+
+watch([announcementSearchText, announcementPageSize], () => {
+  announcementPage.value = 1
+})
+
+// --- 搜索与分页：说说 ---
+const momentSearchText = ref('')
+const momentPage = ref(1)
+const momentPageSize = computed(() => settingsStore.pagination.adminArticles)
+
+const filteredMoments = computed(() => {
+  const text = momentSearchText.value.toLowerCase()
+  if (!text) return momentStore.moments
+  return momentStore.moments.filter(
+    (m) => m.content.toLowerCase().includes(text)
+  )
+})
+
+const paginatedMoments = computed(() => {
+  const start = (momentPage.value - 1) * momentPageSize.value
+  const end = start + momentPageSize.value
+  return filteredMoments.value.slice(start, end)
+})
+
+const momentPagination = computed(() => ({
+  currentPage: momentPage.value,
+  totalPages: Math.ceil(filteredMoments.value.length / momentPageSize.value) || 1,
+  prevPage: () => {
+    if (momentPage.value > 1) momentPage.value--
+  },
+  nextPage: () => {
+    if (momentPage.value < momentPagination.value.totalPages) momentPage.value++
+  },
+}))
+
+watch([momentSearchText, momentPageSize], () => {
+  momentPage.value = 1
+})
+
+// --- 搜索与分页：友链申请 ---
+const requestSearchText = ref('')
+const requestPage = ref(1)
+const requestPageSize = computed(() => settingsStore.pagination.adminFriends)
+
+const filteredRequests = computed(() => {
+  const text = requestSearchText.value.toLowerCase()
+  if (!text) return friendRequestStore.requests
+  return friendRequestStore.requests.filter(
+    (r) => r.name.toLowerCase().includes(text) || r.url.toLowerCase().includes(text)
+  )
+})
+
+const paginatedRequests = computed(() => {
+  const start = (requestPage.value - 1) * requestPageSize.value
+  const end = start + requestPageSize.value
+  return filteredRequests.value.slice(start, end)
+})
+
+const requestPagination = computed(() => ({
+  currentPage: requestPage.value,
+  totalPages: Math.ceil(filteredRequests.value.length / requestPageSize.value) || 1,
+  prevPage: () => {
+    if (requestPage.value > 1) requestPage.value--
+  },
+  nextPage: () => {
+    if (requestPage.value < requestPagination.value.totalPages) requestPage.value++
+  },
+}))
+
+watch([requestSearchText, requestPageSize], () => {
+  requestPage.value = 1
+})
+
 </script>
 
 <style scoped>
@@ -1118,7 +1464,154 @@ const deleteSponsor = async (id: number) => {
 }
 
 /* =========================================
- 10. 响应式适配
+ 10. 碎碎念网格
+ ========================================= */
+.moments-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 1.5rem;
+  padding: 0.5rem;
+}
+
+.moment-item {
+  position: relative;
+  padding: 1.2rem;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.5);
+  border: 1px solid rgba(0, 0, 0, 0.05);
+  transition: all 0.3s ease;
+}
+
+.dark-theme .moment-item {
+  background: rgba(0, 0, 0, 0.3);
+  border-color: rgba(255, 255, 255, 0.05);
+}
+
+.moment-item:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+}
+
+.moment-content {
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: var(--text-color);
+  margin-bottom: 0.8rem;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.moment-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  font-size: 0.8rem;
+  color: var(--text-color-secondary);
+  opacity: 0.8;
+}
+
+.moment-mood {
+  padding: 0.2rem 0.6rem;
+  background: rgba(0, 119, 255, 0.1);
+  color: var(--accent-color);
+  border-radius: 12px;
+}
+
+.moment-private {
+  color: #ff9800;
+}
+
+.moment-actions {
+  position: absolute;
+  top: 0.8rem;
+  right: 0.8rem;
+  display: flex;
+  gap: 0.4rem;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.moment-item:hover .moment-actions {
+  opacity: 1;
+}
+
+/* =========================================
+ 11. 状态切换按钮
+ ========================================= */
+.status-toggle {
+  padding: 0.3rem 0.8rem;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.05);
+  cursor: pointer;
+  font-size: 0.8rem;
+  transition: all 0.2s;
+}
+
+.dark-theme .status-toggle {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.status-toggle.active {
+  background: rgba(0, 119, 255, 0.15);
+  color: var(--accent-color);
+  border-color: var(--accent-color);
+}
+
+.status-toggle:hover {
+  background: rgba(0, 119, 255, 0.1);
+}
+
+/* =========================================
+ 12. 徽章变体
+ ========================================= */
+.badge-info {
+  background: rgba(0, 119, 255, 0.1);
+  color: #0077ff;
+  border-color: rgba(0, 119, 255, 0.2);
+}
+
+.badge-warning {
+  background: rgba(255, 152, 0, 0.1);
+  color: #ff9800;
+  border-color: rgba(255, 152, 0, 0.2);
+}
+
+.badge-success {
+  background: rgba(76, 175, 80, 0.1);
+  color: #4caf50;
+  border-color: rgba(76, 175, 80, 0.2);
+}
+
+.badge-error {
+  background: rgba(244, 67, 54, 0.1);
+  color: #f44336;
+  border-color: rgba(244, 67, 54, 0.2);
+}
+
+.badge-pending {
+  background: rgba(255, 152, 0, 0.1);
+  color: #ff9800;
+  border-color: rgba(255, 152, 0, 0.2);
+}
+
+.badge-approved {
+  background: rgba(76, 175, 80, 0.1);
+  color: #4caf50;
+  border-color: rgba(76, 175, 80, 0.2);
+}
+
+.badge-rejected {
+  background: rgba(244, 67, 54, 0.1);
+  color: #f44336;
+  border-color: rgba(244, 67, 54, 0.2);
+}
+
+/* =========================================
+ 13. 响应式适配
  ========================================= */
 @media (max-width: 768px) {
   .dashboard-content {

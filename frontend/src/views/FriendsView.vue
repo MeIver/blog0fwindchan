@@ -3,11 +3,17 @@
   <div class="friends-view-container">
     <h2 class="page-title-art">Friends & Sponsors</h2>
     <div class="friends-view">
-      <FilterBar
-        v-model:searchText="searchText"
-        :sort-button="sortButton"
-        placeholder="搜索大佬或投喂留言..."
-      />
+      <div class="filter-row">
+        <FilterBar
+          v-model:searchText="searchText"
+          :sort-button="sortButton"
+          placeholder="搜索大佬或投喂留言..."
+        />
+        <button class="apply-friend-btn" @click="showRequestModal = true">
+          <i class="fas fa-handshake"></i>
+          申请友链
+        </button>
+      </div>
 
       <section class="friend-content">
         <div v-if="isLoading" class="loading">加载星海中...</div>
@@ -79,11 +85,14 @@
         />
       </section>
     </div>
+
+    <!-- 友链申请模态框 -->
+    <FriendRequestModal :show="showRequestModal" @close="showRequestModal = false" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onErrorCaptured } from 'vue'
+import { ref, computed, onMounted, onErrorCaptured } from 'vue'
 import { useSearchAndSort } from '@/composables/useSearchAndSort'
 import { useSettingsStore } from '@/views/stores/useSettingsStore'
 import { Friend, useFriendStore } from '@/views/stores/friendStore'
@@ -92,6 +101,7 @@ import { Sponsor, useSponsorStore } from '@/views/stores/sponsorStore'
 import PaginationControls from '@/components/common/PaginationControls.vue'
 import FilterBar from '@/components/common/FilterBar.vue'
 import LazyImage from '@/components/common/LazyImage.vue'
+import FriendRequestModal from '@/components/common/FriendRequestModal.vue'
 
 import '@/styles/correctContentMargin.css'
 import '@/styles/pageTitleArt.css'
@@ -99,6 +109,8 @@ import '@/styles/pageTitleArt.css'
 const friendStore = useFriendStore()
 const sponsorStore = useSponsorStore()
 const settingsStore = useSettingsStore()
+
+const showRequestModal = ref(false)
 
 const isLoading = computed(() => friendStore.loading || sponsorStore.loading)
 const hasError = computed(() => friendStore.error || sponsorStore.error)
@@ -184,6 +196,43 @@ onErrorCaptured((err, instance, info) => {
   min-height: inherit;
   display: flex;
   flex-direction: column;
+}
+
+.filter-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.apply-friend-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 1.2rem;
+  background: var(--accent-color, #0077ff);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  white-space: nowrap;
+}
+
+.apply-friend-btn:hover {
+  background: #0056b3;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 119, 255, 0.3);
+}
+
+.dark-theme .apply-friend-btn {
+  background: #1a85ff;
+}
+
+.dark-theme .apply-friend-btn:hover {
+  background: #0066cc;
 }
 
 /*
