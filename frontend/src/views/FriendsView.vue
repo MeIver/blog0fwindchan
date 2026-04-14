@@ -2,6 +2,15 @@
 <template>
   <div class="friends-view-container">
     <h2 class="page-title-art">Friends & Sponsors</h2>
+
+    <!-- 友链申请按钮 -->
+    <div class="apply-section">
+      <button class="apply-btn" @click="showApplicationModal = true">
+        <i class="fas fa-handshake"></i>
+        <span>申请友链</span>
+      </button>
+    </div>
+
     <div class="friends-view">
       <FilterBar
         v-model:searchText="searchText"
@@ -79,19 +88,29 @@
         />
       </section>
     </div>
+
+    <!-- 友链申请弹窗 -->
+    <FriendApplicationModal
+      :show="showApplicationModal"
+      @close="showApplicationModal = false"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onErrorCaptured } from 'vue'
+import { computed, onMounted, onErrorCaptured, ref } from 'vue'
 import { useSearchAndSort } from '@/composables/useSearchAndSort'
 import { useSettingsStore } from '@/views/stores/useSettingsStore'
 import { Friend, useFriendStore } from '@/views/stores/friendStore'
 import { Sponsor, useSponsorStore } from '@/views/stores/sponsorStore'
 
+// 友链申请弹窗显示状态
+const showApplicationModal = ref(false)
+
 import PaginationControls from '@/components/common/PaginationControls.vue'
 import FilterBar from '@/components/common/FilterBar.vue'
 import LazyImage from '@/components/common/LazyImage.vue'
+import FriendApplicationModal from '@/components/common/FriendApplicationModal.vue'
 
 import '@/styles/correctContentMargin.css'
 import '@/styles/pageTitleArt.css'
@@ -184,6 +203,37 @@ onErrorCaptured((err, instance, info) => {
   min-height: inherit;
   display: flex;
   flex-direction: column;
+}
+
+/* 友链申请按钮区域 */
+.apply-section {
+  display: flex;
+  justify-content: center;
+  margin: 1rem 0;
+}
+
+.apply-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1.5rem;
+  background: linear-gradient(135deg, var(--accent-color), #5c6bc0);
+  color: white;
+  border: none;
+  border-radius: 24px;
+  font-size: 1rem;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  box-shadow: 0 4px 12px rgba(var(--accent-rgb, 99, 102, 241), 0.3);
+}
+
+.apply-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(var(--accent-rgb, 99, 102, 241), 0.4);
+}
+
+.apply-btn i {
+  font-size: 1.1rem;
 }
 
 /*

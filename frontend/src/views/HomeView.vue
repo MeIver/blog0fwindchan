@@ -1,6 +1,11 @@
 <!-- src/views/HomeView.vue -->
 <template>
   <div class="home-dashboard">
+    <!-- 公告栏 -->
+    <section class="announcement-section">
+      <AnnouncementBar />
+    </section>
+
     <!-- Hero: 个人信息展示区 -->
     <section class="hero-section glass-container">
       <div class="hero-content">
@@ -148,7 +153,15 @@
       </div>
     </section>
 
-    <!-- D区: Stats & Plans (轨迹与未来awa) -->
+    <!-- D区: 说说/碎碎念 -->
+    <section class="moments-section">
+      <h2 class="section-title"><i class="fas fa-comment-dots"></i> 碎碎念</h2>
+      <div class="glass-container moments-container">
+        <MomentsTimeline />
+      </div>
+    </section>
+
+    <!-- E区: Stats & Plans (轨迹与未来awa) -->
     <section class="stats-plan-section">
       <h2 class="section-title"><i class="fas fa-chart-line"></i> 轨迹与未来</h2>
       <div class="stats-grid">
@@ -169,6 +182,8 @@ import ContributionHeatmap from '@/components/home/ContributionHeatmap.vue'
 import TypeWriter from '@/components/common/TypeWriter.vue'
 import LazyImage from '@/components/common/LazyImage.vue'
 import PlanBoard from '@/components/home/PlanBoard.vue'
+import AnnouncementBar from '@/components/common/AnnouncementBar.vue'
+import MomentsTimeline from '@/components/common/MomentsTimeline.vue'
 
 // --- 资源路径 ---
 const avatarUrl = '/assets/images/logo.webp'
@@ -293,6 +308,22 @@ const features = [
   flex-direction: column;
   gap: 3rem;
   min-height: 80vh;
+}
+
+/* 公告栏区域 */
+.announcement-section {
+  margin-bottom: -1rem;
+}
+
+/* 说说板块 */
+.moments-section {
+  animation: slideUp 0.8s ease backwards;
+  animation-delay: 0.3s;
+}
+
+.moments-container {
+  padding: 1.5rem;
+  border-radius: 12px;
 }
 
 .section-title {

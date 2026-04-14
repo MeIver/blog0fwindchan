@@ -374,8 +374,155 @@ class Plan(db.Model):
             "update_date": self.update_date,
             "sort_order": self.sort_order
         }
-    
-# endregion 
+
+class Announcement(db.Model):
+    """站点公告栏模型，用于展示站点公告和通知。
+
+    Attributes:
+        id: 自增主键。
+        content: 公告内容（支持 HTML/Markdown）。
+        type: 公告类型，可选值: 'info' | 'warning' | 'success' | 'error'。
+        is_active: 是否激活显示。
+        sort_order: 排序权重，数值越小越靠前。
+        created_at: 创建时间。
+        updated_at: 最后更新时间。
+    """
+
+    def __init__(self, content: str, type: str = 'info', is_active: bool = True, sort_order: int = 0):
+        self.content = content
+        self.type = type
+        self.is_active = is_active
+        self.sort_order = sort_order
+        self.created_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        self.updated_at = self.created_at
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    content: Mapped[str] = mapped_column(String(500), nullable=False)
+    type: Mapped[str] = mapped_column(String(20), default='info')
+    is_active: Mapped[bool] = mapped_column(default=True)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[str] = mapped_column(String(20), nullable=False)
+    updated_at: Mapped[str] = mapped_column(String(20), nullable=False)
+
+    def to_dict(self) -> Dict[str, Any]:
+        """将公告项转换为字典格式。
+
+        Returns:
+            包含公告详情的字典。
+        """
+        return {
+            "id": self.id,
+            "content": self.content,
+            "type": self.type,
+            "is_active": self.is_active,
+            "sort_order": self.sort_order,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at
+        }
+
+class Moment(db.Model):
+    """说说/碎碎念模型，用于展示短动态。
+
+    Attributes:
+        id: 自增主键。
+        content: 动态内容（纯文本或 Markdown）。
+        images: 图片 URL 列表（JSON 数组）。
+        tags: 标签列表（JSON 数组）。
+        is_pinned: 是否置顶。
+        created_at: 创建时间。
+        updated_at: 最后更新时间。
+    """
+
+    def __init__(self, content: str, images: Optional[List[str]] = None, tags: Optional[List[str]] = None, is_pinned: bool = False):
+        self.content = content
+        self.images = images or []
+        self.tags = tags or []
+        self.is_pinned = is_pinned
+        self.created_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        self.updated_at = self.created_at
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    content: Mapped[str] = mapped_column(String(1000), nullable=False)
+    images: Mapped[Optional[List[str]]] = mapped_column(JSON, nullable=True)
+    tags: Mapped[Optional[List[str]]] = mapped_column(JSON, nullable=True)
+    is_pinned: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[str] = mapped_column(String(20), nullable=False)
+    updated_at: Mapped[str] = mapped_column(String(20), nullable=False)
+
+    def to_dict(self) -> Dict[str, Any]:
+        """将说说项转换为字典格式。
+
+        Returns:
+            包含说说详情的字典。
+        """
+        return {
+            "id": self.id,
+            "content": self.content,
+            "images": self.images,
+            "tags": self.tags,
+            "is_pinned": self.is_pinned,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at
+        }
+
+class FriendApplication(db.Model):
+    """友情链接申请模型，用于处理友链申请。
+
+    Attributes:
+        id: 自增主键。
+        name: 申请站点名称。
+        desc: 站点描述。
+        url: 站点链接。
+        avatar: 站点头像。
+        email: 联系邮箱。
+        message: 附加留言。
+        status: 申请状态：'pending' | 'approved' | 'rejected'。
+        created_at: 申请时间。
+        processed_at: 处理时间。
+        processed_by: 处理人（管理员ID）。
+    """
+
+    def __init__(self, name: str, url: str, desc: Optional[str] = None,
+                 avatar: Optional[str] = None, email: Optional[str] = None,
+                 message: Optional[str] = None):
+        self.name = name
+        self.url = url
+        self.desc = desc
+        self.avatar = avatar
+        self.email = email
+        self.message = message
+        self.status = 'pending'
+        self.created_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    desc: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    url: Mapped[str] = mapped_column(String(200), nullable=False)
+    avatar: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    email: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    message: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default='pending')
+    created_at: Mapped[str] = mapped_column(String(20), nullable=False)
+    processed_at: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    processed_by: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+
+    def to_dict(self) -> Dict[str, Any]:
+        """将申请项转换为字典格式。"""
+        return {
+            "id": self.id,
+            "name": self.name,
+            "desc": self.desc,
+            "url": self.url,
+            "avatar": self.avatar,
+            "email": self.email,
+            "message": self.message,
+            "status": self.status,
+            "created_at": self.created_at,
+            "processed_at": self.processed_at,
+            "processed_by": self.processed_by
+        }
+
+# endregion
 
 
 # ==========================================
@@ -587,11 +734,191 @@ def get_plans() -> Response:
             
     return jsonify(filtered_plans)
 
+
+@app.route("/api/announcements")
+def get_announcements() -> Response:
+    """获取所有激活的公告列表，按排序权重升序排列。
+
+    Returns:
+        包含公告列表的 JSON 响应。
+    """
+    announcements = db.session.execute(
+        db.select(Announcement)
+        .filter_by(is_active=True)
+        .order_by(Announcement.sort_order.asc())
+    ).scalars().all()
+
+    return jsonify({"announcements": [a.to_dict() for a in announcements]})
+
+
+@app.route("/api/moments")
+def get_moments() -> Response:
+    """获取说说/碎碎念列表，按置顶和创建时间排序。
+
+    Query Parameters:
+        page: 页码，默认为 1
+        per_page: 每页数量，默认为 10
+
+    Returns:
+        包含说说列表和分页信息的 JSON 响应。
+    """
+    page = request.args.get('page', 1, type=int)
+    per_page = request.args.get('per_page', 10, type=int)
+
+    # 限制每页最大数量
+    per_page = min(per_page, 50)
+
+    # 查询：先按置顶降序，再按创建时间降序
+    stmt = db.select(Moment).order_by(Moment.is_pinned.desc(), Moment.created_at.desc())
+
+    # 分页
+    paginated = db.paginate(stmt, page=page, per_page=per_page)
+
+    return jsonify({
+        "moments": [m.to_dict() for m in paginated.items],
+        "pagination": {
+            "page": paginated.page,
+            "per_page": paginated.per_page,
+            "total": paginated.total,
+            "pages": paginated.pages,
+            "has_next": paginated.has_next,
+            "has_prev": paginated.has_prev
+        }
+    })
+
+
+@app.route("/api/friend-applications", methods=["POST"])
+def submit_friend_application():
+    """提交友情链接申请（公开接口）。
+
+    Returns:
+        提交成功的提示信息。
+    """
+    data = request.json or {}
+
+    # 必填校验
+    if not data.get("name") or not data.get("url"):
+        return jsonify({"error": "站点名称和链接为必填项"}), 400
+
+    # URL 格式简单校验
+    url = data["url"]
+    if not url.startswith(('http://', 'https://')):
+        return jsonify({"error": "链接格式不正确，请以 http:// 或 https:// 开头"}), 400
+
+    # 检查是否已有相同 URL 的待处理申请
+    existing = FriendApplication.query.filter_by(url=url, status='pending').first()
+    if existing:
+        return jsonify({"error": "该链接已有待处理的申请，请耐心等待"}), 400
+
+    # 检查是否已是友链
+    existing_friend = Friend.query.filter_by(url=url).first()
+    if existing_friend:
+        return jsonify({"error": "该链接已是您的友链啦~"}), 400
+
+    new_application = FriendApplication(
+        name=data["name"].strip(),
+        url=url,
+        desc=data.get("desc", "").strip(),
+        avatar=data.get("avatar", "").strip(),
+        email=data.get("email", "").strip(),
+        message=data.get("message", "").strip()
+    )
+
+    db.session.add(new_application)
+    db.session.commit()
+
+    return jsonify({
+        "message": "申请提交成功！管理员审核通过后会显示在友链列表中~",
+        "application": new_application.to_dict()
+    })
+
 # endregion
 
 
 # ==========================================
-# region 🔐认证与管理接口
+# region � RSS 订阅接口
+# ==========================================
+
+@app.route("/rss.xml")
+def rss_feed():
+    """生成 RSS 订阅源。
+
+    Returns:
+        RSS 2.0 格式的 XML 响应。
+    """
+    import PyRSS2Gen
+    from urllib.parse import urljoin
+
+    # 获取站点基础 URL
+    base_url = request.url_root.rstrip('/')
+
+    # 获取所有文章
+    articles = db.session.execute(
+        db.select(Article).order_by(Article.date.desc()).limit(20)
+    ).scalars().all()
+
+    # 获取分类信息
+    categories = {c.id: c for c in db.session.execute(db.select(Category)).scalars().all()}
+
+    # 构建 RSS items
+    rss_items = []
+    for article in articles:
+        category = categories.get(article.category_id)
+        category_slug = category.slug if category else 'article'
+
+        link = urljoin(base_url, f"/#/articles/{category_slug}/{article.slug}")
+
+        # 截取内容前200字作为描述
+        description = article.content[:200] + '...' if article.content and len(article.content) > 200 else (article.content or '')
+
+        item = PyRSS2Gen.RSSItem(
+            title=article.title,
+            link=link,
+            description=description,
+            guid=PyRSS2Gen.Guid(link),
+            pubDate=datetime.strptime(article.date, "%Y-%m-%d")
+        )
+        rss_items.append(item)
+
+    # 构建 RSS feed
+    rss = PyRSS2Gen.RSS2(
+        title="Blog0fWindChan",
+        link=base_url,
+        description="个人博客 - 记录技术与生活",
+        lastBuildDate=datetime.now(),
+        items=rss_items
+    )
+
+    # 生成 XML
+    from io import StringIO
+    output = StringIO()
+    rss.write_xml(output)
+
+    return Response(
+        output.getvalue(),
+        mimetype='application/rss+xml; charset=utf-8'
+    )
+
+
+@app.route("/api/rss/info")
+def rss_info():
+    """获取 RSS 订阅信息。
+
+    Returns:
+        RSS 订阅链接等信息。
+    """
+    base_url = request.url_root.rstrip('/')
+    return jsonify({
+        "rss_url": f"{base_url}/rss.xml",
+        "title": "Blog0fWindChan",
+        "description": "个人博客 - 记录技术与生活"
+    })
+
+# endregion
+
+
+# ==========================================
+# region �🔐认证与管理接口
 # ==========================================
 
 @app.route("/api/admin/login", methods=["POST"])
@@ -1124,6 +1451,349 @@ def delete_sponsor(id: int):
     db.session.commit()
     return jsonify({"message": "Sponsor deleted"})
 
+# endregion
+
+
+# ==========================================
+# region 📢公告栏管理接口
+# ==========================================
+
+@app.route("/api/admin/announcements", methods=["POST"])
+@jwt_required()
+def add_announcement():
+    """新增一条公告（需要 access_token）。
+
+    Returns:
+        成功创建的公告项字典。
+    """
+    data = request.json or {}
+    if not data.get("content"):
+        return jsonify({"error": "Content is required"}), 400
+
+    # 验证公告类型
+    valid_types = {'info', 'warning', 'success', 'error'}
+    ann_type = data.get("type", "info")
+    if ann_type not in valid_types:
+        ann_type = "info"
+
+    # 自动计算新公告的排序（排在最末尾）
+    max_order = db.session.query(db.func.max(Announcement.sort_order)).scalar() or 0
+
+    new_announcement = Announcement(
+        content=data["content"],
+        type=ann_type,
+        is_active=data.get("is_active", True),
+        sort_order=max_order + 1
+    )
+    db.session.add(new_announcement)
+    db.session.commit()
+    return jsonify(new_announcement.to_dict())
+
+
+@app.route("/api/admin/announcements/<int:id>", methods=["PUT"])
+@jwt_required()
+def update_announcement(id: int):
+    """更新公告内容或状态（需要 access_token）。
+
+    Args:
+        id: 公告项的数据库 ID。
+
+    Returns:
+        更新后的公告项字典。
+    """
+    data = request.json or {}
+    announcement = db.session.get(Announcement, id)
+    if not announcement:
+        return jsonify({"error": "Announcement not found"}), 404
+
+    # 验证公告类型
+    valid_types = {'info', 'warning', 'success', 'error'}
+    if "type" in data and data["type"] in valid_types:
+        announcement.type = data["type"]
+
+    if "content" in data:
+        announcement.content = data["content"]
+    if "is_active" in data:
+        announcement.is_active = data["is_active"]
+
+    announcement.updated_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    db.session.commit()
+    return jsonify(announcement.to_dict())
+
+
+@app.route("/api/admin/announcements/<int:id>", methods=["DELETE"])
+@jwt_required()
+def delete_announcement(id: int):
+    """删除指定的公告项（需要 access_token）。
+
+    Args:
+        id: 公告项的数据库 ID。
+
+    Returns:
+        操作成功的提示信息。
+    """
+    announcement = db.session.get(Announcement, id)
+    if not announcement:
+        return jsonify({"error": "Announcement not found"}), 404
+
+    db.session.delete(announcement)
+    db.session.commit()
+    return jsonify({"message": "Announcement deleted"})
+
+
+@app.route("/api/admin/announcements/reorder", methods=["PUT"])
+@jwt_required()
+def reorder_announcements() -> Response:
+    """批量更新公告项的排序（需要 access_token）。
+
+    期望接收 JSON 格式的列表，包含字典，如 [{"id": 1, "sort_order": 0}, ...]
+
+    Returns:
+        操作成功的提示信息响应。
+    """
+    data = request.json or []
+    for item in data:
+        ann_id = item.get("id")
+        sort_order = item.get("sort_order")
+        if ann_id is not None and sort_order is not None:
+            announcement = db.session.get(Announcement, ann_id)
+            if announcement:
+                announcement.sort_order = sort_order
+
+    db.session.commit()
+    return jsonify({"message": "Reorder successful"})
+
+# endregion
+
+
+# ==========================================
+# region 💬说说/碎碎念管理接口
+# ==========================================
+
+@app.route("/api/admin/moments", methods=["POST"])
+@jwt_required()
+def add_moment():
+    """新增一条说说（需要 access_token）。
+
+    Returns:
+        成功创建的说说项字典。
+    """
+    data = request.json or {}
+    if not data.get("content"):
+        return jsonify({"error": "Content is required"}), 400
+
+    # 验证内容长度
+    content = data["content"].strip()
+    if len(content) > 1000:
+        return jsonify({"error": "Content too long (max 1000 characters)"}), 400
+
+    new_moment = Moment(
+        content=content,
+        images=data.get("images", []),
+        tags=data.get("tags", []),
+        is_pinned=data.get("is_pinned", False)
+    )
+    db.session.add(new_moment)
+    db.session.commit()
+    return jsonify(new_moment.to_dict())
+
+
+@app.route("/api/admin/moments/<int:id>", methods=["PUT"])
+@jwt_required()
+def update_moment(id: int):
+    """更新说说内容或状态（需要 access_token）。
+
+    Args:
+        id: 说说项的数据库 ID。
+
+    Returns:
+        更新后的说说项字典。
+    """
+    data = request.json or {}
+    moment = db.session.get(Moment, id)
+    if not moment:
+        return jsonify({"error": "Moment not found"}), 404
+
+    if "content" in data:
+        content = data["content"].strip()
+        if len(content) > 1000:
+            return jsonify({"error": "Content too long (max 1000 characters)"}), 400
+        moment.content = content
+
+    if "images" in data:
+        moment.images = data["images"]
+    if "tags" in data:
+        moment.tags = data["tags"]
+    if "is_pinned" in data:
+        moment.is_pinned = data["is_pinned"]
+
+    moment.updated_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    db.session.commit()
+    return jsonify(moment.to_dict())
+
+
+@app.route("/api/admin/moments/<int:id>", methods=["DELETE"])
+@jwt_required()
+def delete_moment(id: int):
+    """删除指定的说说项（需要 access_token）。
+
+    Args:
+        id: 说说项的数据库 ID。
+
+    Returns:
+        操作成功的提示信息。
+    """
+    moment = db.session.get(Moment, id)
+    if not moment:
+        return jsonify({"error": "Moment not found"}), 404
+
+    db.session.delete(moment)
+    db.session.commit()
+    return jsonify({"message": "Moment deleted"})
+
+
+@app.route("/api/admin/moments/<int:id>/pin", methods=["PUT"])
+@jwt_required()
+def toggle_pin_moment(id: int):
+    """切换说说的置顶状态（需要 access_token）。
+
+    Args:
+        id: 说说项的数据库 ID。
+
+    Returns:
+        更新后的说说项字典。
+    """
+    moment = db.session.get(Moment, id)
+    if not moment:
+        return jsonify({"error": "Moment not found"}), 404
+
+    moment.is_pinned = not moment.is_pinned
+    moment.updated_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    db.session.commit()
+    return jsonify(moment.to_dict())
+
+# endregion
+
+
+# ==========================================
+# region 🔗友链申请管理接口
+# ==========================================
+
+@app.route("/api/admin/friend-applications", methods=["GET"])
+@jwt_required()
+def get_friend_applications():
+    """获取友链申请列表（需要管理员权限）。
+
+    Query Parameters:
+        status: 筛选状态 'pending' | 'approved' | 'rejected' | 'all'，默认为 'pending'
+
+    Returns:
+        申请列表。
+    """
+    status = request.args.get('status', 'pending')
+
+    if status == 'all':
+        applications = FriendApplication.query.order_by(FriendApplication.created_at.desc()).all()
+    else:
+        applications = FriendApplication.query.filter_by(status=status).order_by(FriendApplication.created_at.desc()).all()
+
+    return jsonify({"applications": [a.to_dict() for a in applications]})
+
+
+@app.route("/api/admin/friend-applications/<int:id>/approve", methods=["POST"])
+@jwt_required()
+def approve_friend_application(id: int):
+    """通过友链申请（需要管理员权限）。
+
+    Args:
+        id: 申请ID。
+
+    Returns:
+        操作成功的提示信息。
+    """
+    from flask_jwt_extended import get_jwt_identity
+
+    application = db.session.get(FriendApplication, id)
+    if not application:
+        return jsonify({"error": "Application not found"}), 404
+
+    if application.status != 'pending':
+        return jsonify({"error": "该申请已被处理"}), 400
+
+    # 创建友链
+    new_friend = Friend(
+        name=application.name,
+        desc=application.desc,
+        url=application.url,
+        avatar=application.avatar,
+        tags=[]
+    )
+    db.session.add(new_friend)
+
+    # 更新申请状态
+    application.status = 'approved'
+    application.processed_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    application.processed_by = get_jwt_identity()
+
+    db.session.commit()
+
+    return jsonify({
+        "message": "已通过申请，友链已添加",
+        "friend": new_friend.to_dict()
+    })
+
+
+@app.route("/api/admin/friend-applications/<int:id>/reject", methods=["POST"])
+@jwt_required()
+def reject_friend_application(id: int):
+    """拒绝友链申请（需要管理员权限）。
+
+    Args:
+        id: 申请ID。
+
+    Returns:
+        操作成功的提示信息。
+    """
+    from flask_jwt_extended import get_jwt_identity
+
+    application = db.session.get(FriendApplication, id)
+    if not application:
+        return jsonify({"error": "Application not found"}), 404
+
+    if application.status != 'pending':
+        return jsonify({"error": "该申请已被处理"}), 400
+
+    application.status = 'rejected'
+    application.processed_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    application.processed_by = get_jwt_identity()
+
+    db.session.commit()
+
+    return jsonify({"message": "已拒绝该申请"})
+
+
+@app.route("/api/admin/friend-applications/<int:id>", methods=["DELETE"])
+@jwt_required()
+def delete_friend_application(id: int):
+    """删除友链申请（需要管理员权限）。
+
+    Args:
+        id: 申请ID。
+
+    Returns:
+        操作成功的提示信息。
+    """
+    application = db.session.get(FriendApplication, id)
+    if not application:
+        return jsonify({"error": "Application not found"}), 404
+
+    db.session.delete(application)
+    db.session.commit()
+
+    return jsonify({"message": "申请已删除"})
 
 # endregion
 
