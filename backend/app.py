@@ -374,7 +374,144 @@ class Plan(db.Model):
             "update_date": self.update_date,
             "sort_order": self.sort_order
         }
-    
+
+class Announcement(db.Model):
+    """站点公告模型，用于展示重要通知。
+
+    Attributes:
+        id: 自增主键。
+        title: 公告标题。
+        content: 公告内容（支持Markdown）。
+        type: 公告类型（info/warning/success/error）。
+        is_active: 是否启用。
+        start_date: 生效开始日期。
+        end_date: 生效结束日期（可选）。
+        created_at: 创建时间。
+        sort_order: 排序权重。
+    """
+
+    def __init__(self, title: str, content: str, type: str = 'info', is_active: bool = True, 
+                 start_date: Optional[str] = None, end_date: Optional[str] = None, sort_order: int = 0):
+        self.title = title
+        self.content = content
+        self.type = type
+        self.is_active = is_active
+        self.start_date = start_date or datetime.now().strftime("%Y-%m-%d")
+        self.end_date = end_date
+        self.sort_order = sort_order
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    type: Mapped[str] = mapped_column(String(20), default='info')
+    is_active: Mapped[bool] = mapped_column(db.Boolean, default=True)
+    start_date: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    end_date: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    created_at: Mapped[str] = mapped_column(String(30), default=lambda: datetime.now().isoformat())
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "title": self.title,
+            "content": self.content,
+            "type": self.type,
+            "is_active": self.is_active,
+            "start_date": self.start_date,
+            "end_date": self.end_date,
+            "created_at": self.created_at,
+            "sort_order": self.sort_order
+        }
+
+class Moment(db.Model):
+    """说说/碎碎念模型，用于记录简短的想法或状态。
+
+    Attributes:
+        id: 自增主键。
+        content: 说说内容。
+        images: 图片URL列表（JSON数组）。
+        mood: 心情标签。
+        location: 位置信息。
+        is_public: 是否公开。
+        created_at: 创建时间。
+    """
+
+    def __init__(self, content: str, images: Optional[List[str]] = None, mood: Optional[str] = None,
+                 location: Optional[str] = None, is_public: bool = True):
+        self.content = content
+        self.images = images or []
+        self.mood = mood
+        self.location = location
+        self.is_public = is_public
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    images: Mapped[Optional[List[str]]] = mapped_column(JSON, nullable=True)
+    mood: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    location: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    is_public: Mapped[bool] = mapped_column(db.Boolean, default=True)
+    created_at: Mapped[str] = mapped_column(String(30), default=lambda: datetime.now().isoformat())
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "content": self.content,
+            "images": self.images,
+            "mood": self.mood,
+            "location": self.location,
+            "is_public": self.is_public,
+            "created_at": self.created_at
+        }
+
+class FriendLinkRequest(db.Model):
+    """友链申请模型，用于存储用户提交的友链申请。
+
+    Attributes:
+        id: 自增主键。
+        name: 申请人名称。
+        url: 申请网站URL。
+        avatar: 头像URL。
+        desc: 网站描述。
+        email: 联系邮箱。
+        status: 审核状态（pending/approved/rejected）。
+        created_at: 申请时间。
+        reviewed_at: 审核时间。
+        note: 审核备注。
+    """
+
+    def __init__(self, name: str, url: str, avatar: Optional[str] = None, desc: Optional[str] = None,
+                 email: Optional[str] = None):
+        self.name = name
+        self.url = url
+        self.avatar = avatar
+        self.desc = desc
+        self.email = email
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    url: Mapped[str] = mapped_column(String(200), nullable=False)
+    avatar: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    desc: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+    email: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default='pending')
+    created_at: Mapped[str] = mapped_column(String(30), default=lambda: datetime.now().isoformat())
+    reviewed_at: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
+    note: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "url": self.url,
+            "avatar": self.avatar,
+            "desc": self.desc,
+            "email": self.email,
+            "status": self.status,
+            "created_at": self.created_at,
+            "reviewed_at": self.reviewed_at,
+            "note": self.note
+        }
+
 # endregion 
 
 
@@ -586,6 +723,78 @@ def get_plans() -> Response:
             filtered_plans.append(p.to_dict())
             
     return jsonify(filtered_plans)
+
+@app.route("/api/announcements")
+def get_announcements() -> Response:
+    """获取当前生效的公告列表。
+    
+    逻辑：返回所有 is_active=True 且在有效期内的公告。
+    按 sort_order 升序排列。
+    
+    Returns:
+        公告列表 JSON 响应。
+    """
+    today = datetime.now().strftime("%Y-%m-%d")
+    
+    announcements = db.session.execute(
+        db.select(Announcement)
+        .filter_by(is_active=True)
+        .order_by(Announcement.sort_order.asc())
+    ).scalars().all()
+    
+    filtered = []
+    for a in announcements:
+        if a.start_date and a.start_date > today:
+            continue
+        if a.end_date and a.end_date < today:
+            continue
+        filtered.append(a.to_dict())
+    
+    return jsonify({"announcements": filtered})
+
+@app.route("/api/moments")
+def get_moments() -> Response:
+    """获取公开的说说列表。
+    
+    按 created_at 降序排列。
+    
+    Returns:
+        说说列表 JSON 响应。
+    """
+    moments = db.session.execute(
+        db.select(Moment)
+        .filter_by(is_public=True)
+        .order_by(Moment.created_at.desc())
+    ).scalars().all()
+    
+    return jsonify({"moments": [m.to_dict() for m in moments]})
+
+@app.route("/api/friend-requests", methods=["POST"])
+def submit_friend_request() -> Response:
+    """提交友链申请（公开接口）。
+    
+    请求体需包含 name, url, 可选 avatar, desc, email。
+    
+    Returns:
+        申请结果 JSON 响应。
+    """
+    data = request.json or {}
+    
+    if not data.get("name") or not data.get("url"):
+        return jsonify({"error": "Name and URL are required"}), 400
+    
+    new_request = FriendLinkRequest(
+        name=data["name"],
+        url=data["url"],
+        avatar=data.get("avatar"),
+        desc=data.get("desc"),
+        email=data.get("email")
+    )
+    
+    db.session.add(new_request)
+    db.session.commit()
+    
+    return jsonify({"message": "申请已提交，请等待审核~", "id": new_request.id})
 
 # endregion
 
@@ -1124,6 +1333,368 @@ def delete_sponsor(id: int):
     db.session.commit()
     return jsonify({"message": "Sponsor deleted"})
 
+
+# endregion
+
+
+# ==========================================
+# region 📢 公告管理接口
+# ==========================================
+
+@app.route("/api/admin/announcements", methods=["GET"])
+@jwt_required()
+def get_all_announcements():
+    """获取所有公告（包括未启用的）。
+    
+    Returns:
+        公告列表 JSON 响应。
+    """
+    announcements = db.session.execute(
+        db.select(Announcement).order_by(Announcement.sort_order.asc())
+    ).scalars().all()
+    return jsonify({"announcements": [a.to_dict() for a in announcements]})
+
+@app.route("/api/admin/announcements", methods=["POST"])
+@jwt_required()
+def add_announcement():
+    """添加公告。
+    
+    Returns:
+        成功创建的公告字典。
+    """
+    data = request.json or {}
+    if not data.get("title") or not data.get("content"):
+        return jsonify({"error": "Title and content are required"}), 400
+    
+    max_order = db.session.query(db.func.max(Announcement.sort_order)).scalar() or 0
+    
+    new_announcement = Announcement(
+        title=data["title"],
+        content=data["content"],
+        type=data.get("type", "info"),
+        is_active=data.get("is_active", True),
+        start_date=data.get("start_date"),
+        end_date=data.get("end_date"),
+        sort_order=max_order + 1
+    )
+    
+    db.session.add(new_announcement)
+    db.session.commit()
+    return jsonify({"message": "Announcement added", "announcement": new_announcement.to_dict()})
+
+@app.route("/api/admin/announcements/<int:id>", methods=["PUT"])
+@jwt_required()
+def update_announcement(id: int):
+    """更新公告。
+    
+    Args:
+        id: 公告的数据库 ID。
+    
+    Returns:
+        更新后的公告字典。
+    """
+    data = request.json or {}
+    announcement = db.session.get(Announcement, id)
+    if not announcement:
+        return jsonify({"error": "Announcement not found"}), 404
+    
+    announcement.title = data.get("title", announcement.title)
+    announcement.content = data.get("content", announcement.content)
+    announcement.type = data.get("type", announcement.type)
+    announcement.is_active = data.get("is_active", announcement.is_active)
+    announcement.start_date = data.get("start_date", announcement.start_date)
+    announcement.end_date = data.get("end_date", announcement.end_date)
+    
+    db.session.commit()
+    return jsonify({"message": "Announcement updated", "announcement": announcement.to_dict()})
+
+@app.route("/api/admin/announcements/<int:id>", methods=["DELETE"])
+@jwt_required()
+def delete_announcement(id: int):
+    """删除公告。
+    
+    Args:
+        id: 公告的数据库 ID。
+    
+    Returns:
+        操作成功的提示信息。
+    """
+    announcement = db.session.get(Announcement, id)
+    if not announcement:
+        return jsonify({"error": "Announcement not found"}), 404
+    
+    db.session.delete(announcement)
+    db.session.commit()
+    return jsonify({"message": "Announcement deleted"})
+
+# endregion
+
+
+# ==========================================
+# region 💬 说说管理接口
+# ==========================================
+
+@app.route("/api/admin/moments", methods=["GET"])
+@jwt_required()
+def get_all_moments():
+    """获取所有说说（包括私有的）。
+    
+    Returns:
+        说说列表 JSON 响应。
+    """
+    moments = db.session.execute(
+        db.select(Moment).order_by(Moment.created_at.desc())
+    ).scalars().all()
+    return jsonify({"moments": [m.to_dict() for m in moments]})
+
+@app.route("/api/admin/moments", methods=["POST"])
+@jwt_required()
+def add_moment():
+    """添加说说。
+    
+    Returns:
+        成功创建的说说字典。
+    """
+    data = request.json or {}
+    if not data.get("content"):
+        return jsonify({"error": "Content is required"}), 400
+    
+    new_moment = Moment(
+        content=data["content"],
+        images=data.get("images"),
+        mood=data.get("mood"),
+        location=data.get("location"),
+        is_public=data.get("is_public", True)
+    )
+    
+    db.session.add(new_moment)
+    db.session.commit()
+    return jsonify({"message": "Moment added", "moment": new_moment.to_dict()})
+
+@app.route("/api/admin/moments/<int:id>", methods=["PUT"])
+@jwt_required()
+def update_moment(id: int):
+    """更新说说。
+    
+    Args:
+        id: 说说的数据库 ID。
+    
+    Returns:
+        更新后的说说字典。
+    """
+    data = request.json or {}
+    moment = db.session.get(Moment, id)
+    if not moment:
+        return jsonify({"error": "Moment not found"}), 404
+    
+    moment.content = data.get("content", moment.content)
+    moment.images = data.get("images", moment.images)
+    moment.mood = data.get("mood", moment.mood)
+    moment.location = data.get("location", moment.location)
+    moment.is_public = data.get("is_public", moment.is_public)
+    
+    db.session.commit()
+    return jsonify({"message": "Moment updated", "moment": moment.to_dict()})
+
+@app.route("/api/admin/moments/<int:id>", methods=["DELETE"])
+@jwt_required()
+def delete_moment(id: int):
+    """删除说说。
+    
+    Args:
+        id: 说说的数据库 ID。
+    
+    Returns:
+        操作成功的提示信息。
+    """
+    moment = db.session.get(Moment, id)
+    if not moment:
+        return jsonify({"error": "Moment not found"}), 404
+    
+    db.session.delete(moment)
+    db.session.commit()
+    return jsonify({"message": "Moment deleted"})
+
+# endregion
+
+
+# ==========================================
+# region 📨 友链申请管理接口
+# ==========================================
+
+@app.route("/api/admin/friend-requests", methods=["GET"])
+@jwt_required()
+def get_all_friend_requests():
+    """获取所有友链申请。
+    
+    Returns:
+        友链申请列表 JSON 响应。
+    """
+    requests = db.session.execute(
+        db.select(FriendLinkRequest).order_by(FriendLinkRequest.created_at.desc())
+    ).scalars().all()
+    return jsonify({"requests": [r.to_dict() for r in requests]})
+
+@app.route("/api/admin/friend-requests/<int:id>/approve", methods=["POST"])
+@jwt_required()
+def approve_friend_request(id: int):
+    """批准友链申请。
+    
+    会自动创建友链记录。
+    
+    Args:
+        id: 申请的数据库 ID。
+    
+    Returns:
+        操作成功的提示信息。
+    """
+    req = db.session.get(FriendLinkRequest, id)
+    if not req:
+        return jsonify({"error": "Request not found"}), 404
+    
+    if req.status != 'pending':
+        return jsonify({"error": "Request already processed"}), 400
+    
+    new_friend = Friend(
+        name=req.name,
+        desc=req.desc,
+        url=req.url,
+        avatar=req.avatar,
+        tags=[]
+    )
+    db.session.add(new_friend)
+    
+    req.status = 'approved'
+    req.reviewed_at = datetime.now().isoformat()
+    
+    db.session.commit()
+    return jsonify({"message": "Friend request approved", "friend": new_friend.to_dict()})
+
+@app.route("/api/admin/friend-requests/<int:id>/reject", methods=["POST"])
+@jwt_required()
+def reject_friend_request(id: int):
+    """拒绝友链申请。
+    
+    Args:
+        id: 申请的数据库 ID。
+    
+    Returns:
+        操作成功的提示信息。
+    """
+    data = request.json or {}
+    req = db.session.get(FriendLinkRequest, id)
+    if not req:
+        return jsonify({"error": "Request not found"}), 404
+    
+    if req.status != 'pending':
+        return jsonify({"error": "Request already processed"}), 400
+    
+    req.status = 'rejected'
+    req.reviewed_at = datetime.now().isoformat()
+    req.note = data.get("note", "")
+    
+    db.session.commit()
+    return jsonify({"message": "Friend request rejected"})
+
+@app.route("/api/admin/friend-requests/<int:id>", methods=["DELETE"])
+@jwt_required()
+def delete_friend_request(id: int):
+    """删除友链申请记录。
+    
+    Args:
+        id: 申请的数据库 ID。
+    
+    Returns:
+        操作成功的提示信息。
+    """
+    req = db.session.get(FriendLinkRequest, id)
+    if not req:
+        return jsonify({"error": "Request not found"}), 404
+    
+    db.session.delete(req)
+    db.session.commit()
+    return jsonify({"message": "Friend request deleted"})
+
+
+# endregion
+
+
+# ==========================================
+# region 📰 RSS 订阅接口
+# ==========================================
+
+@app.route("/api/rss")
+def get_rss_feed():
+    """生成 RSS 2.0 格式的订阅源。
+    
+    包含最新文章列表。
+    
+    Returns:
+        RSS XML 响应。
+    """
+    from xml.etree.ElementTree import Element, SubElement, tostring
+    
+    rss = Element('rss')
+    rss.set('version', '2.0')
+    rss.set('xmlns:atom', 'http://www.w3.org/2005/Atom')
+    
+    channel = SubElement(rss, 'channel')
+    
+    title = SubElement(channel, 'title')
+    title.text = '风风博客'
+    
+    link = SubElement(channel, 'link')
+    link.text = request.host_url.rstrip('/')
+    
+    description = SubElement(channel, 'description')
+    description.text = '风风的赛博小屋 - 代码、故事与更多'
+    
+    atom_link = SubElement(channel, 'atom:link')
+    atom_link.set('href', f"{request.host_url}api/rss")
+    atom_link.set('rel', 'self')
+    atom_link.set('type', 'application/rss+xml')
+    
+    language = SubElement(channel, 'language')
+    language.text = 'zh-CN'
+    
+    all_articles: List[Article] = db.session.execute(
+        db.select(Article).order_by(Article.date.desc()).limit(20)
+    ).scalars().all()
+    
+    for article in all_articles:
+        item = SubElement(channel, 'item')
+        
+        item_title = SubElement(item, 'title')
+        item_title.text = article.title
+        
+        category = db.session.get(Category, article.category_id)
+        category_slug = category.slug if category else 'frontend'
+        
+        item_link = SubElement(item, 'link')
+        item_link.text = f"{request.host_url}articles/{category_slug}/{article.slug}"
+        
+        item_guid = SubElement(item, 'guid')
+        item_guid.set('isPermaLink', 'true')
+        item_guid.text = f"{request.host_url}articles/{category_slug}/{article.slug}"
+        
+        item_pub_date = SubElement(item, 'pubDate')
+        try:
+            article_date = datetime.strptime(article.date, "%Y-%m-%d")
+            item_pub_date.text = article_date.strftime("%a, %d %b %Y 00:00:00 +0800")
+        except:
+            item_pub_date.text = article.date
+        
+        if article.content:
+            item_description = SubElement(item, 'description')
+            content_preview = article.content[:500] + "..." if len(article.content) > 500 else article.content
+            item_description.text = content_preview
+    
+    xml_str = tostring(rss, encoding='unicode')
+    xml_declaration = '<?xml version="1.0" encoding="UTF-8"?>\n'
+    
+    response = make_response(xml_declaration + xml_str)
+    response.headers['Content-Type'] = 'application/xml; charset=utf-8'
+    return response
 
 # endregion
 

@@ -156,12 +156,19 @@
         <PlanBoard class="glass-container plan-container" />
       </div>
     </section>
+
+    <!-- E区: Moments (碎碎念) -->
+    <section class="moments-section">
+      <h2 class="section-title"><i class="fas fa-feather-alt"></i> 碎碎念</h2>
+      <MomentsTimeline class="glass-container moments-container-wrapper" />
+    </section>
   </div>
 </template>
 
 <script setup lang="ts">
 import { useArticleStore, type ArticleSummary } from '@/views/stores/articleStore'
 import { useArtworkStore } from '@/views/stores/artworkStore'
+import { useMomentStore } from '@/views/stores/socialStore'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -169,6 +176,7 @@ import ContributionHeatmap from '@/components/home/ContributionHeatmap.vue'
 import TypeWriter from '@/components/common/TypeWriter.vue'
 import LazyImage from '@/components/common/LazyImage.vue'
 import PlanBoard from '@/components/home/PlanBoard.vue'
+import MomentsTimeline from '@/components/common/MomentsTimeline.vue'
 
 // --- 资源路径 ---
 const avatarUrl = '/assets/images/logo.webp'
@@ -178,6 +186,7 @@ const qrCodeUrl = '/assets/images/qrcode.svg'
 const router = useRouter()
 const articleStore = useArticleStore()
 const artworkStore = useArtworkStore()
+const momentStore = useMomentStore()
 
 const isAvatarFlipped = ref(false)
 const sloganText = '唔...这都被你发现啦？(*/ω＼*)'
@@ -207,7 +216,11 @@ const latestArtwork = computed(() => {
 
 onMounted(async () => {
   // 并行加载数据
-  await Promise.all([articleStore.fetchArticleIndex(), artworkStore.fetchArtworks()])
+  await Promise.all([
+    articleStore.fetchArticleIndex(), 
+    artworkStore.fetchArtworks(),
+    momentStore.fetchMoments()
+  ])
 })
 
 // --- 交互逻辑 ---
@@ -763,5 +776,19 @@ const features = [
   width: 100%;
   box-sizing: border-box;
 }
+
+/* --- E区: 碎碎念 --- */
+.moments-section {
+  animation: slideUp 0.8s ease backwards;
+  animation-delay: 0.5s;
+}
+
+.moments-container-wrapper {
+  padding: 1.5rem;
+  border-radius: 12px;
+  max-height: 500px;
+  overflow-y: auto;
+}
+
 /* ------------- */
 </style>

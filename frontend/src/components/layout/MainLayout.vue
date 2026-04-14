@@ -53,6 +53,9 @@
         </div>
       </header>
 
+      <!-- 公告栏 -->
+      <AnnouncementBar />
+
       <!-- b.侧边栏+内容区 -->
       <div class="main-content">
         <!-- 侧边栏导航 -->
@@ -89,6 +92,9 @@
 
     <!-- 5.移动端布局 -->
     <div v-else class="content-container mobile-layout">
+      <!-- 公告栏 -->
+      <AnnouncementBar />
+      
       <!-- a.标题栏 -->
       <header class="mobile-header glass-container">
         <img :src="logo" class="logo" alt="博客logo" />
@@ -159,6 +165,7 @@ import ReflectionLayer from './ReflectionLayer.vue'
 import MobileNavPanel from './MobileNavPanel.vue'
 import ParticleLayer from './ParticleLayer.vue'
 import NavPanel from './NavPanel.vue'
+import AnnouncementBar from '@/components/common/AnnouncementBar.vue'
 
 // 修改图片导入
 const logo = '/favicon.png'
