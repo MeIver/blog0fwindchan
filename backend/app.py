@@ -374,7 +374,92 @@ class Plan(db.Model):
             "update_date": self.update_date,
             "sort_order": self.sort_order
         }
-    
+
+
+class Comment(db.Model):
+    """评论模型：用于存储文章评论及嵌套回复。
+
+    Attributes:
+        id: 自增主键。
+        article_slug: 文章标识，用于关联文章。
+        author_name: 评论者名称（游客或登录用户）。
+        author_email: 评论者邮箱（可选）。
+        content: 评论内容（支持Markdown）。
+        parent_id: 父评论ID，用于实现嵌套回复（null表示顶级评论）。
+        created_at: 评论创建时间。
+        is_deleted: 软删除标记。
+    """
+
+    def __init__(
+        self,
+        article_slug: str,
+        content: str,
+        author_name: str = "匿名游客",
+        author_email: Optional[str] = None,
+        parent_id: Optional[int] = None,
+    ):
+        self.article_slug = article_slug
+        self.content = content
+        self.author_name = author_name
+        self.author_email = author_email
+        self.parent_id = parent_id
+        self.created_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        self.is_deleted = False
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    article_slug: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    author_name: Mapped[str] = mapped_column(String(50), nullable=False, default="匿名游客")
+    author_email: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    parent_id: Mapped[Optional[int]] = mapped_column(ForeignKey("comment.id"), nullable=True, index=True)
+    created_at: Mapped[str] = mapped_column(String(20), nullable=False)
+    is_deleted: Mapped[bool] = mapped_column(default=False, nullable=False)
+
+    # 关联回复
+    replies: Mapped[List["Comment"]] = cast(
+        Mapped[List["Comment"]],
+        db.relationship(
+            "Comment",
+            backref=db.backref("parent", remote_side=[id]),
+            lazy=True,
+            cascade="all, delete-orphan"
+        )
+    )
+
+    def to_dict(self, include_replies: bool = True) -> Dict[str, Any]:
+        """将评论转换为字典格式。
+
+        Args:
+            include_replies: 是否包含嵌套回复。
+
+        Returns:
+            包含评论详情的字典。
+        """
+        data = {
+            "id": self.id,
+            "article_slug": self.article_slug,
+            "author_name": self.author_name,
+            "author_email": self.author_email,
+            "content": self.content,
+            "parent_id": self.parent_id,
+            "created_at": self.created_at,
+            "is_deleted": self.is_deleted,
+        }
+        if include_replies and self.replies:
+            data["replies"] = [reply.to_dict(include_replies=False) for reply in self.replies if not reply.is_deleted]
+        return data
+
+    def to_dict_simple(self) -> Dict[str, Any]:
+        """简化的字典表示，用于列表展示。"""
+        return {
+            "id": self.id,
+            "article_slug": self.article_slug,
+            "author_name": self.author_name,
+            "content": self.content,
+            "parent_id": self.parent_id,
+            "created_at": self.created_at,
+        }
+
 # endregion 
 
 
@@ -455,6 +540,10 @@ def index():
 
 @app.errorhandler(404)
 def not_found(e):
+    # 如果是 API 请求，返回 JSON 格式的 404 错误
+    if request.path.startswith('/api/'):
+        return jsonify({"error": "Not found"}), 404
+    # 否则返回前端页面（支持前端路由）
     with open(get_index_path(), 'r', encoding='utf-8') as f:
         return f.read()
 
@@ -498,13 +587,23 @@ def get_article_content(category_slug: str, article_slug: str) -> Response:
     - `category_slug`: 分类标识（URL 中的部分）
     - `article_slug`: 文章标识（URL 中的部分）
     """
+    print(f"🔍 获取文章: category={category_slug}, slug={article_slug}")
 
     category = (
         db.session.execute(db.select(Category).filter_by(slug=category_slug)).scalar_one_or_none()
     )
 
     if not category:
+        print(f"❌ 分类未找到: {category_slug}")
         return make_response(jsonify({"error": "Category not found"}), 404)
+
+    print(f"✅ 找到分类: {category.name} (id={category.id})")
+
+    # 先查询所有文章，看看有哪些
+    all_articles = db.session.execute(db.select(Article)).scalars().all()
+    print(f"📊 数据库中共有 {len(all_articles)} 篇文章:")
+    for a in all_articles:
+        print(f"   - slug={a.slug}, category_id={a.category_id}")
 
     article = (
         db.session.execute(
@@ -513,11 +612,15 @@ def get_article_content(category_slug: str, article_slug: str) -> Response:
     )
 
     if not article:
+        print(f"❌ 文章未找到: slug={article_slug}, category_id={category.id}")
         return make_response(jsonify({"error": "Article not found"}), 404)
+
+    print(f"✅ 找到文章: {article.title}")
 
     return jsonify(
         {
             "id": article.slug,
+            "uid": article.uid,
             "title": article.title,
             "date": article.date,
             "content": article.content,
@@ -1129,27 +1232,228 @@ def delete_sponsor(id: int):
 
 
 # ==========================================
+# region 💬评论管理接口
+# ==========================================
+
+@app.route("/api/comments/<article_slug>", methods=["GET"])
+def get_comments(article_slug: str) -> Response:
+    """获取指定文章的所有评论（包括嵌套回复）。
+
+    Args:
+        article_slug: 文章标识。
+
+    Returns:
+        包含评论列表的 JSON 响应。
+    """
+    comments = (
+        db.session.execute(
+            db.select(Comment).filter_by(
+                article_slug=article_slug,
+                parent_id=None,
+                is_deleted=False
+            ).order_by(Comment.created_at.desc())
+        )
+        .scalars()
+        .all()
+    )
+    return jsonify({"comments": [c.to_dict() for c in comments]})
+
+
+@app.route("/api/comments", methods=["POST"])
+def add_comment() -> Response:
+    """添加新评论或回复（公开接口，无需认证）。
+
+    请求体 JSON 字段：
+    - article_slug: 文章标识（必填）
+    - content: 评论内容（必填，支持Markdown）
+    - author_name: 评论者名称（可选，默认"匿名游客"）
+    - author_email: 评论者邮箱（可选）
+    - parent_id: 父评论ID（可选，用于回复）
+
+    Returns:
+        成功创建的评论字典。
+    """
+    data = request.json or {}
+
+    # 必填校验
+    if not data.get("article_slug") or not data.get("content"):
+        return jsonify({"error": "article_slug and content are required"}), 400
+
+    content = data.get("content", "").strip()
+    if len(content) < 1:
+        return jsonify({"error": "评论内容不能为空"}), 400
+    if len(content) > 5000:
+        return jsonify({"error": "评论内容过长，最多5000字符"}), 400
+
+    # 处理作者名称
+    author_name = data.get("author_name", "匿名游客").strip()
+    if len(author_name) > 50:
+        author_name = author_name[:50]
+    if not author_name:
+        author_name = "匿名游客"
+
+    # 处理邮箱
+    author_email = data.get("author_email", "").strip()
+    if author_email and len(author_email) > 100:
+        author_email = author_email[:100]
+
+    # 处理父评论ID
+    parent_id = data.get("parent_id")
+    if parent_id:
+        parent_comment = db.session.get(Comment, parent_id)
+        if not parent_comment or parent_comment.is_deleted:
+            return jsonify({"error": "Parent comment not found"}), 404
+        # 限制嵌套层级，只允许二级评论
+        if parent_comment.parent_id is not None:
+            return jsonify({"error": "不支持更深层次的嵌套回复"}), 400
+
+    new_comment = Comment(
+        article_slug=data["article_slug"],
+        content=content,
+        author_name=author_name,
+        author_email=author_email if author_email else None,
+        parent_id=parent_id,
+    )
+
+    db.session.add(new_comment)
+    db.session.commit()
+
+    return jsonify({
+        "message": "Comment added",
+        "comment": new_comment.to_dict()
+    })
+
+
+@app.route("/api/comments/<int:id>", methods=["DELETE"])
+@jwt_required()
+def delete_comment(id: int) -> Response:
+    """删除评论（软删除，需要管理员认证）。
+
+    Args:
+        id: 评论的数据库 ID。
+
+    Returns:
+        操作成功的提示信息。
+    """
+    comment = db.session.get(Comment, id)
+    if not comment:
+        return jsonify({"error": "Comment not found"}), 404
+
+    # 软删除
+    comment.is_deleted = True
+    db.session.commit()
+
+    return jsonify({"message": "Comment deleted"})
+
+
+@app.route("/api/admin/comments", methods=["GET"])
+@jwt_required()
+def get_all_comments() -> Response:
+    """获取所有评论（管理员接口，需要认证）。
+
+    Returns:
+        包含所有评论的 JSON 响应。
+    """
+    comments = (
+        db.session.execute(
+            db.select(Comment).order_by(Comment.created_at.desc())
+        )
+        .scalars()
+        .all()
+    )
+    return jsonify({"comments": [c.to_dict_simple() for c in comments]})
+
+# endregion
+
+
+# ==========================================
 # region 🏁 启动逻辑与数据初始化
 # ==========================================
 
 def init_default_data():
-    """初始化默认数据：确保分类存在"""
-    # 这里定义博客需要的默认文章分类
+    """初始化默认数据：确保分类和示例文章存在"""
+    import json
+    import os
+
+    # 1. 初始化默认分类
     default_categories = [
         ("frontend", "技术手记"),
         ("topics", "奇怪杂谈"),
         ("novels", "幻想物语")
     ]
-    
+
     for slug, name in default_categories:
-        # 检查分类是否已存在
         cat = Category.query.filter_by(slug=slug).first()
         if not cat:
             print(f"🛠️ 正在初始化缺失的分类: {name} ({slug})...")
             new_cat = Category(slug=slug, name=name)
             db.session.add(new_cat)
-    
     db.session.commit()
+
+    # 2. 检查是否需要导入示例文章数据
+    article_count = db.session.execute(db.select(db.func.count(Article.id))).scalar()
+    if article_count == 0:
+        print("📦 数据库为空，正在导入示例文章数据...")
+        import_default_articles()
+
+
+def import_default_articles():
+    """从 legacy_data 导入默认文章数据"""
+    import json
+    import os
+
+    legacy_data_path = os.path.join(os.path.dirname(__file__), "..", "frontend", "legacy_data", "article")
+    index_path = os.path.join(legacy_data_path, "index.json")
+
+    if not os.path.exists(index_path):
+        print(f"⚠️ 未找到示例文章数据: {index_path}")
+        return
+
+    try:
+        with open(index_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+
+        for category_slug, articles_list in data.items():
+            if not isinstance(articles_list, list):
+                continue
+
+            category = Category.query.filter_by(slug=category_slug).first()
+            if not category:
+                print(f"⚠️ 分类不存在，跳过: {category_slug}")
+                continue
+
+            for item in articles_list:
+                article_slug = item.get("id")
+                content_path = item.get("content")
+                md_content = ""
+
+                if content_path:
+                    md_fs_path = os.path.join(legacy_data_path, content_path.lstrip("/"))
+                    if os.path.exists(md_fs_path):
+                        with open(md_fs_path, "r", encoding="utf-8") as md_file:
+                            md_content = md_file.read()
+
+                # 检查文章是否已存在
+                existing = Article.query.filter_by(slug=article_slug).first()
+                if existing:
+                    continue
+
+                article = Article(
+                    slug=article_slug or "",
+                    uid=item.get("uid"),
+                    title=item.get("title") or "",
+                    date=item.get("date") or "",
+                    content=md_content,
+                    category_id=category.id,
+                )
+                db.session.add(article)
+                print(f"   -> 已导入文章: {item.get('title')}")
+
+        db.session.commit()
+        print("✅ 示例文章数据导入完成！")
+    except Exception as e:
+        print(f"❌ 导入示例文章数据失败: {e}")
+        db.session.rollback()
 
 if __name__ == "__main__":
     with app.app_context():

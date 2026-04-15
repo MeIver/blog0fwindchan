@@ -106,6 +106,7 @@ onMounted(async () => {
 
 // 跳转到具体文章
 const readArticle = (articleId: string) => {
+  console.log(`🔜 跳转到文章: ${articleId}`)
   router.push({
     name: 'FrontEndArticle',
     params: { id: articleId },

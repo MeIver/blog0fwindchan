@@ -111,6 +111,7 @@ export const useArticleStore = defineStore('article', {
     async fetchArticle(category: string, id: string) {
       // 如果当前已经加载了这篇文章，就不重复请求
       if (this.currentArticle && this.currentArticle.id === id) {
+        console.log(`⏭️ 文章 '${id}' 已加载，跳过请求`)
         return
       }
 
@@ -119,9 +120,10 @@ export const useArticleStore = defineStore('article', {
       this.error = null
 
       try {
-        console.log(`📡 Fetching article: ${category}/${id}...`)
+        console.log(`📡 Fetching article: category='${category}', id='${id}'`)
         // 注意：这里需要传入 category 和 id 两个参数来构建 URL
         const url = `${API_BASE_URL}/article/${category}/${id}`
+        console.log(`🔗 请求 URL: ${url}`)
         const response = await fetch(url)
 
         if (!response.ok) {
