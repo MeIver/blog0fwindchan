@@ -1,5 +1,6 @@
 // frontend\src\views\stores\articleStore.ts
 import { defineStore } from 'pinia'
+import type { Tag, RelatedArticle } from '@/types/article'
 
 // --- 数据接口定义 (与后端返回结构对齐) ---
 export interface ArticleSummary {
@@ -7,10 +8,14 @@ export interface ArticleSummary {
   uid: string // 后端的 uid
   title: string
   date: string
+  view_count: number
+  like_count: number
+  tags: Tag[]
 }
 
 export interface ArticleDetail extends ArticleSummary {
   content: string // Markdown 内容
+  category_slug?: string
 }
 
 interface ArticleState {
@@ -20,6 +25,12 @@ interface ArticleState {
   }
   // 存储当前正在阅读的文章详情 (包含完整内容)
   currentArticle: ArticleDetail | null
+  // 相关文章列表
+  relatedArticles: RelatedArticle[]
+  // 当前用户是否已点赞
+  hasLiked: boolean
+  // 所有标签列表
+  allTags: Tag[]
   isLoading: boolean
   error: string | null
 }
@@ -27,6 +38,42 @@ interface ArticleState {
 // --- API 基地址 (本地开发调试用) ---
 // 直接使用相对路径，Vite 代理会自动处理
 const API_BASE_URL = '/api'
+
+// 生成用户唯一标识（基于浏览器指纹）
+const generateUserHash = (): string => {
+  const canvas = document.createElement('canvas')
+  const ctx = canvas.getContext('2d')
+  if (ctx) {
+    ctx.textBaseline = 'top'
+    ctx.font = '14px Arial'
+    ctx.fillText('fingerprint', 2, 2)
+  }
+  const canvasData = canvas.toDataURL()
+  
+  const userAgent = navigator.userAgent
+  const language = navigator.language
+  const screenRes = `${screen.width}x${screen.height}`
+  
+  const fingerprint = `${userAgent}|${language}|${screenRes}|${canvasData.slice(0, 100)}`
+  
+  let hash = 0
+  for (let i = 0; i < fingerprint.length; i++) {
+    const char = fingerprint.charCodeAt(i)
+    hash = ((hash << 5) - hash) + char
+    hash = hash & hash
+  }
+  
+  return Math.abs(hash).toString(16).padStart(8, '0')
+}
+
+const getUserHash = (): string => {
+  const stored = localStorage.getItem('user_hash')
+  if (stored) return stored
+  
+  const newHash = generateUserHash()
+  localStorage.setItem('user_hash', newHash)
+  return newHash
+}
 
 export const useArticleStore = defineStore('article', {
   state: (): ArticleState => ({
@@ -38,6 +85,9 @@ export const useArticleStore = defineStore('article', {
       tools: [],
     },
     currentArticle: null,
+    relatedArticles: [],
+    hasLiked: false,
+    allTags: [],
     isLoading: false,
     error: null,
   }),
@@ -117,6 +167,7 @@ export const useArticleStore = defineStore('article', {
       this.isLoading = true
       this.currentArticle = null // 先清空旧数据，避免闪烁
       this.error = null
+      this.relatedArticles = []
 
       try {
         console.log(`📡 Fetching article: ${category}/${id}...`)
@@ -137,11 +188,100 @@ export const useArticleStore = defineStore('article', {
 
         this.currentArticle = articleData
         console.log(`✅ Article '${id}' loaded successfully.`)
+
+        // 获取点赞状态
+        this.fetchLikeStatus(id)
+
+        // 获取相关文章
+        this.fetchRelatedArticles(id)
       } catch (error) {
         console.error(`💥 加载文章内容失败 [${category}/${id}]:`, error)
         this.error = error instanceof Error ? error.message : '未知错误'
       } finally {
         this.isLoading = false
+      }
+    },
+
+    /**
+     * 3. 获取点赞状态
+     */
+    async fetchLikeStatus(articleId: string) {
+      const userHash = getUserHash()
+      try {
+        const response = await fetch(
+          `${API_BASE_URL}/article/${articleId}/like/status?user_hash=${userHash}`
+        )
+        if (response.ok) {
+          const data = await response.json()
+          this.hasLiked = data.liked
+        }
+      } catch (error) {
+        console.error('获取点赞状态失败:', error)
+      }
+    },
+
+    /**
+     * 4. 点赞文章
+     */
+    async likeArticle(articleId: string): Promise<{ success: boolean; likeCount?: number; message?: string }> {
+      if (this.hasLiked) {
+        return { success: false, message: '已经点赞过了' }
+      }
+
+      const userHash = getUserHash()
+      try {
+        const response = await fetch(`${API_BASE_URL}/article/${articleId}/like`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user_hash: userHash })
+        })
+
+        const data = await response.json()
+
+        if (response.ok) {
+          this.hasLiked = true
+          if (this.currentArticle && this.currentArticle.id === articleId) {
+            this.currentArticle.like_count = data.like_count
+          }
+          return { success: true, likeCount: data.like_count }
+        } else {
+          return { success: false, message: data.error || '点赞失败' }
+        }
+      } catch (error) {
+        console.error('点赞失败:', error)
+        return { success: false, message: '网络错误' }
+      }
+    },
+
+    /**
+     * 5. 获取相关文章
+     */
+    async fetchRelatedArticles(articleId: string) {
+      try {
+        const response = await fetch(`${API_BASE_URL}/article/${articleId}/related`)
+        if (response.ok) {
+          const data = await response.json()
+          this.relatedArticles = data.related || []
+        }
+      } catch (error) {
+        console.error('获取相关文章失败:', error)
+      }
+    },
+
+    /**
+     * 6. 获取所有标签
+     */
+    async fetchAllTags() {
+      if (this.allTags.length > 0) return
+
+      try {
+        const response = await fetch(`${API_BASE_URL}/tags`)
+        if (response.ok) {
+          const data = await response.json()
+          this.allTags = data.tags || []
+        }
+      } catch (error) {
+        console.error('获取标签列表失败:', error)
       }
     },
   },
