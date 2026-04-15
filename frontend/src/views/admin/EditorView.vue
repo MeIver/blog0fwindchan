@@ -51,6 +51,49 @@
               <i class="fas fa-calendar-alt"></i>
               <input v-model="form.date" type="date" class="meta-input date-input" />
             </div>
+            <div class="input-wrapper tags-wrapper">
+              <i class="fas fa-tags"></i>
+              <div class="tags-selector">
+                <div class="selected-tags">
+                  <span
+                    v-for="tag in selectedTags"
+                    :key="tag.id"
+                    class="selected-tag"
+                    @click.stop="removeTag(tag.id)"
+                  >
+                    {{ tag.name }}
+                    <i class="fas fa-times"></i>
+                  </span>
+                </div>
+                <input
+                  v-if="showNewTagInput"
+                  v-model="newTagName"
+                  ref="newTagInputRef"
+                  class="new-tag-input"
+                  placeholder="输入标签名称..."
+                  @keydown.enter.stop.prevent="createNewTag"
+                  @keydown.esc.stop="cancelNewTag"
+                  @blur.stop="cancelNewTag"
+                />
+                <select
+                  v-else
+                  class="tag-select"
+                  @change.stop="handleTagSelect($event)"
+                  value=""
+                >
+                  <option value="" disabled>+ 添加标签</option>
+                  <option value="__new__">✨ 创建新标签</option>
+                  <option
+                    v-for="tag in availableTags"
+                    :key="tag.id"
+                    :value="tag.id"
+                    :disabled="selectedTagIds.includes(tag.id)"
+                  >
+                    {{ tag.name }} ({{ tag.article_count || 0 }})
+                  </option>
+                </select>
+              </div>
+            </div>
           </div>
         </template>
       </div>
@@ -294,6 +337,73 @@ const form = reactive({
   content: '',
 })
 
+// 标签相关状态
+import type { Tag } from '@/types/article'
+
+const selectedTags = ref<Tag[]>([])
+const selectedTagIds = computed(() => selectedTags.value.map((t) => t.id))
+const availableTags = computed(() => articleStore.allTags)
+const showNewTagInput = ref(false)
+const newTagName = ref('')
+const newTagInputRef = ref<HTMLInputElement | null>(null)
+
+// 标签操作函数
+const handleTagSelect = (event: Event) => {
+  const select = event.target as HTMLSelectElement
+  const value = select.value
+  
+  if (value === '__new__') {
+    // 选择创建新标签
+    showNewTagInput.value = true
+    nextTick(() => {
+      newTagInputRef.value?.focus()
+    })
+  } else {
+    // 选择已有标签
+    const tagId = Number(value)
+    const tag = availableTags.value.find((t) => t.id === tagId)
+    if (tag && !selectedTagIds.value.includes(tagId)) {
+      selectedTags.value.push(tag)
+    }
+  }
+  select.value = ''
+}
+
+const createNewTag = async () => {
+  const name = newTagName.value.trim()
+  if (!name) {
+    cancelNewTag()
+    return
+  }
+  
+  try {
+    const newTag = await articleStore.saveTag({ name })
+    if (!selectedTagIds.value.includes(newTag.id)) {
+      selectedTags.value.push(newTag)
+    }
+    notify({
+      type: 'success',
+      message: `标签「${name}」创建成功！`,
+    })
+  } catch (err) {
+    notify({
+      type: 'error',
+      message: '标签创建失败',
+    })
+  } finally {
+    cancelNewTag()
+  }
+}
+
+const cancelNewTag = () => {
+  showNewTagInput.value = false
+  newTagName.value = ''
+}
+
+const removeTag = (tagId: number) => {
+  selectedTags.value = selectedTags.value.filter((t) => t.id !== tagId)
+}
+
 // 计算文章内容
 const contentRef = computed(() => form.content)
 const { estimateWords } = useArticleInfo(contentRef)
@@ -301,6 +411,9 @@ const isNewPost = computed(() => !route.params.slug)
 
 // 初始化加载文章数据
 onMounted(async () => {
+  // 加载所有可用标签
+  await articleStore.fetchAllTags()
+  
   if (!isNewPost.value) {
     const category = route.params.category as string
     const slug = route.params.slug as string
@@ -312,6 +425,7 @@ onMounted(async () => {
       form.content = post.content
       form.date = post.date
       form.category = category
+      selectedTags.value = post.tags || []
       isEditing.value = false
     } else {
       alert('加载文章失败，可能是不存在哦')
@@ -502,7 +616,11 @@ const savePost = async () => {
   }
   saving.value = true
   try {
-    const response = await api.post('/articles', { ...form, isNew: isNewPost.value })
+    const response = await api.post('/articles', {
+      ...form,
+      isNew: isNewPost.value,
+      tags: selectedTagIds.value,
+    })
     if (response.status === 200) {
       isEditing.value = false
       if (isNewPost.value) {
@@ -705,6 +823,79 @@ const goBack = async () => {
 
 .dark-theme .toolbar-btn:hover {
   background: rgba(255, 255, 255, 0.1);
+}
+
+/* 标签选择器样式 */
+.tags-wrapper {
+  flex: 2;
+  min-width: 250px;
+}
+
+.tags-selector {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.selected-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.selected-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.6rem;
+  background: linear-gradient(135deg, var(--accent-color), var(--accent-color-secondary));
+  color: white;
+  border-radius: 15px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.selected-tag:hover {
+  opacity: 0.8;
+}
+
+.selected-tag i {
+  color: white;
+  font-size: 0.7rem;
+}
+
+.tag-select {
+  background: transparent;
+  border: 1px dashed var(--accent-color);
+  color: var(--accent-color);
+  border-radius: 15px;
+  padding: 0.25rem 0.75rem;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.tag-select option {
+  background: #2c3e50;
+  color: white;
+}
+
+.new-tag-input {
+  background: rgba(255, 255, 255, 0.9);
+  border: 2px solid var(--accent-color);
+  border-radius: 15px;
+  padding: 0.3rem 0.75rem;
+  outline: none;
+  font-size: 0.85rem;
+  color: #333;
+  width: 120px;
+}
+
+.dark-theme .new-tag-input {
+  background: rgba(0, 0, 0, 0.3);
+  color: white;
 }
 
 .magic-btn {
