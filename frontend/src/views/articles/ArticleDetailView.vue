@@ -64,6 +64,10 @@
       :back-route-name="type === 'frontend' ? 'FrontEnd' : type === 'topics' ? 'Topics' : 'Novels'"
       :current-category="type"
     />
+
+    <!-- 评论区域 -->
+    <CommentList v-if="article" :article-slug="article.id" />
+
     <ArticleTocPet :toc-items="articleToc" />
   </div>
 </template>
@@ -90,6 +94,8 @@ import { useRoute } from 'vue-router'
 import ContentTypeWriter from '@/components/common/ContentTypeWriter.vue'
 import ArticleNavigation from '@/components/ArticleNavigation.vue'
 import ArticleTocPet from '@/components/common/ArticleTocPet.vue'
+import CommentList from '@/components/common/CommentList.vue'
+import { useCommentStore } from '@/views/stores/commentStore'
 
 import '@/styles/correctContentMargin.css'
 import '@/styles/articleContent.css'
@@ -101,6 +107,7 @@ import '@/styles/codeBlock.css'
 const settingsStore = useSettingsStore()
 const route = useRoute()
 const articleStore = useArticleStore()
+const commentStore = useCommentStore()
 
 const { notify } = useToast()
 
@@ -222,6 +229,8 @@ onMounted(async () => {
   // 2. 依据路由 ID 拉取目标文章全文
   if (typeof route.params.id === 'string') {
     await articleStore.fetchArticle(type.value, route.params.id as string)
+    // 加载该文章的评论数据
+    await commentStore.fetchComments(route.params.id as string)
     // 内容加载完毕后，平滑滚动至顶部，提供清爽的阅读起点
     if (article.value) {
       window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -254,6 +263,8 @@ watch(
       }
 
       await articleStore.fetchArticle(type.value, id)
+      // 加载新文章的评论
+      await commentStore.fetchComments(id)
 
       if (article.value) {
         window.scrollTo({ top: 0, behavior: 'smooth' })
