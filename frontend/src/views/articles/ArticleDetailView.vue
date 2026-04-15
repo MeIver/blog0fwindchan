@@ -64,6 +64,10 @@
       :back-route-name="type === 'frontend' ? 'FrontEnd' : type === 'topics' ? 'Topics' : 'Novels'"
       :current-category="type"
     />
+
+    <!-- 评论区 -->
+    <CommentSection v-if="article" :article-slug="article.id" />
+
     <ArticleTocPet :toc-items="articleToc" />
   </div>
 </template>
@@ -90,6 +94,7 @@ import { useRoute } from 'vue-router'
 import ContentTypeWriter from '@/components/common/ContentTypeWriter.vue'
 import ArticleNavigation from '@/components/ArticleNavigation.vue'
 import ArticleTocPet from '@/components/common/ArticleTocPet.vue'
+import CommentSection from '@/components/comments/CommentSection.vue'
 
 import '@/styles/correctContentMargin.css'
 import '@/styles/articleContent.css'
@@ -130,8 +135,10 @@ const markdownOptions = {
  * @description 根据当前路由的 URL 路径，动态推断文章所属的分类板块。
  */
 const type = computed(() => {
-  if (route.path.includes('/articles/topics/')) return 'topics'
-  if (route.path.includes('/articles/novels/')) return 'novels'
+  const path = route.path.toLowerCase()
+  console.log(`🔍 type computed: route.path='${path}'`)
+  if (path.includes('/topics/')) return 'topics'
+  if (path.includes('/novels/')) return 'novels'
   return 'frontend'
 })
 
@@ -216,11 +223,17 @@ const handleContentClick = async (e: MouseEvent) => {
 // --- 生命周期钩子 ---
 
 onMounted(async () => {
+  console.log('📝 ArticleDetailView onMounted')
+  console.log(`   route.path: ${route.path}`)
+  console.log(`   route.params.id: ${route.params.id}`)
+  console.log(`   type.value: ${type.value}`)
+
   // 1. 初始化拉取当前分类的文章索引
   await articleStore.fetchArticleIndex()
 
   // 2. 依据路由 ID 拉取目标文章全文
   if (typeof route.params.id === 'string') {
+    console.log(`   开始获取文章: type=${type.value}, id=${route.params.id}`)
     await articleStore.fetchArticle(type.value, route.params.id as string)
     // 内容加载完毕后，平滑滚动至顶部，提供清爽的阅读起点
     if (article.value) {
