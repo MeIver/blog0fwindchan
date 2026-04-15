@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 
 from dotenv import load_dotenv  # 用于加载 .env 文件到环境变量
 
-from flask import Flask, Response, jsonify, make_response, request
+from flask import Flask, Response, jsonify, make_response, request, session
 from flask_cors import CORS
 from flask_sqlalchemy import SQLAlchemy
 
@@ -51,6 +51,9 @@ CORS(app)
 # 配置数据库连接（此处使用 SQLite 文件数据库 blog.db）
 app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///blog.db"
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+
+# 配置 Session（用于阅读量统计）
+app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "dev-secret-key-change-in-production")
 
 # JWT（JSON Web Token）相关配置
 # - 密钥从环境变量 `JWT_SECRET_KEY` 读取（建议在生产环境设置该变量）
@@ -143,6 +146,14 @@ class Category(db.Model):
     )
 
 
+# 文章-标签关联表（必须在 Article 和 Tag 类之前定义）
+article_tags = db.Table(
+    'article_tags',
+    db.Column('article_id', db.Integer, db.ForeignKey('article.id'), primary_key=True),
+    db.Column('tag_id', db.Integer, db.ForeignKey('tag.id'), primary_key=True)
+)
+
+
 class Article(db.Model):
     """
     存储文章相关字段的模型。
@@ -154,6 +165,7 @@ class Article(db.Model):
     - date: 文章日期（字符串形式，例如 '2024-01-01'）
     - content: 文章正文内容（Markdown/HTML 原始文本）
     - category_id: 外键，指向 `Category.id`
+    - tags: 多对多关系，关联 Tag 模型
     """
 
     # 依然是为了防止报类型错误，我们需要一个 __init__ 方法
@@ -174,9 +186,73 @@ class Article(db.Model):
     content: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     category_id: Mapped[int] = mapped_column(ForeignKey("category.id"), nullable=False)
 
+    # 多对多关系：文章与标签
+    tags: Mapped[List["Tag"]] = cast(
+        Mapped[List["Tag"]],
+        db.relationship("Tag", secondary=article_tags, lazy=True)
+    )
+
+    # 一对一关系：文章统计
+    stats: Mapped[Optional["ArticleStats"]] = cast(
+        Mapped[Optional["ArticleStats"]],
+        db.relationship("ArticleStats", backref="article", uselist=False, lazy=True)
+    )
+
     def to_dict_simple(self) -> Dict[str, Any]:
         """简化的字典表示，适用于文章索引展示。"""
         return {"id": self.slug, "uid": self.uid, "title": self.title, "date": self.date}
+
+    def to_dict_with_tags(self) -> Dict[str, Any]:
+        """包含标签信息的字典表示。"""
+        return {
+            "id": self.slug,
+            "uid": self.uid,
+            "title": self.title,
+            "date": self.date,
+            "tags": [tag.to_dict() for tag in self.tags] if self.tags else []
+        }
+
+    def get_related_articles(self, limit: int = 5) -> List["Article"]:
+        """获取相关文章推荐。
+
+        基于相同标签或相同分类推荐相关文章。
+
+        Args:
+            limit: 返回的最大文章数量。
+
+        Returns:
+            相关文章列表。
+        """
+        if not self.tags:
+            # 如果没有标签，基于分类推荐
+            return cast(
+                List["Article"],
+                db.session.execute(
+                    db.select(Article)
+                    .filter(Article.category_id == self.category_id)
+                    .filter(Article.id != self.id)
+                    .limit(limit)
+                ).scalars().all()
+            )
+
+        # 获取当前文章的所有标签ID
+        tag_ids = [tag.id for tag in self.tags]
+
+        # 基于标签匹配度推荐
+        related = cast(
+            List["Article"],
+            db.session.execute(
+                db.select(Article)
+                .join(article_tags)
+                .filter(article_tags.c.tag_id.in_(tag_ids))
+                .filter(Article.id != self.id)
+                .group_by(Article.id)
+                .order_by(db.func.count(article_tags.c.tag_id).desc())
+                .limit(limit)
+            ).scalars().all()
+        )
+
+        return related
 
 
 class Friend(db.Model):
@@ -374,6 +450,84 @@ class Plan(db.Model):
             "update_date": self.update_date,
             "sort_order": self.sort_order
         }
+
+
+class Tag(db.Model):
+    """标签模型，用于文章分类管理。
+
+    Attributes:
+        id: 自增主键。
+        name: 标签名称，唯一。
+        color: 标签颜色（可选，用于前端展示）。
+    """
+
+    def __init__(self, name: str, color: Optional[str] = None):
+        self.name = name
+        self.color = color
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
+    color: Mapped[Optional[str]] = mapped_column(String(7), nullable=True)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "color": self.color
+        }
+
+
+class ArticleStats(db.Model):
+    """文章统计模型，记录阅读量和点赞数。
+
+    Attributes:
+        id: 自增主键。
+        article_id: 关联的文章ID。
+        view_count: 阅读次数。
+        like_count: 点赞次数。
+    """
+
+    def __init__(self, article_id: int, view_count: int = 0, like_count: int = 0):
+        self.article_id = article_id
+        self.view_count = view_count
+        self.like_count = like_count
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    article_id: Mapped[int] = mapped_column(ForeignKey("article.id"), unique=True, nullable=False)
+    view_count: Mapped[int] = mapped_column(Integer, default=0)
+    like_count: Mapped[int] = mapped_column(Integer, default=0)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "article_id": self.article_id,
+            "view_count": self.view_count,
+            "like_count": self.like_count
+        }
+
+
+class ArticleLike(db.Model):
+    """文章点赞记录模型，用于防止重复点赞。
+
+    Attributes:
+        id: 自增主键。
+        article_id: 关联的文章ID。
+        ip_hash: 点赞用户IP的哈希值（用于识别唯一用户）。
+        created_at: 点赞时间。
+    """
+
+    def __init__(self, article_id: int, ip_hash: str):
+        self.article_id = article_id
+        self.ip_hash = ip_hash
+        self.created_at = datetime.now().isoformat()
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    article_id: Mapped[int] = mapped_column(ForeignKey("article.id"), nullable=False)
+    ip_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[str] = mapped_column(String(30), nullable=False)
+
+    __table_args__ = (
+        db.UniqueConstraint('article_id', 'ip_hash', name='unique_article_like'),
+    )
     
 # endregion 
 
@@ -493,11 +647,12 @@ def get_article_index() -> Response:
 @app.route("/api/article/<category_slug>/<article_slug>")
 def get_article_content(category_slug: str, article_slug: str) -> Response:
     """
-    获取指定分类下的文章内容。
+    获取指定分类下的文章内容，同时增加阅读量统计。
 
     - `category_slug`: 分类标识（URL 中的部分）
     - `article_slug`: 文章标识（URL 中的部分）
     """
+    import hashlib
 
     category = (
         db.session.execute(db.select(Category).filter_by(slug=category_slug)).scalar_one_or_none()
@@ -515,14 +670,146 @@ def get_article_content(category_slug: str, article_slug: str) -> Response:
     if not article:
         return make_response(jsonify({"error": "Article not found"}), 404)
 
+    # 获取或创建文章统计记录
+    stats = db.session.execute(
+        db.select(ArticleStats).filter_by(article_id=article.id)
+    ).scalar_one_or_none()
+
+    if not stats:
+        stats = ArticleStats(article_id=article.id, view_count=0, like_count=0)
+        db.session.add(stats)
+
+    # 检查是否应该增加阅读量（使用IP哈希防止刷量）
+    client_ip = request.remote_addr or request.headers.get('X-Forwarded-For', 'unknown')
+    ip_hash = hashlib.sha256(f"{client_ip}:{article.id}".encode()).hexdigest()[:16]
+
+    # 使用 session 记录已阅读的IP，防止同一会话重复计数
+    session_key = f"viewed_{article.id}"
+    if not session.get(session_key):
+        stats.view_count += 1
+        session[session_key] = ip_hash
+        db.session.commit()
+
+    # 检查当前用户是否已点赞
+    has_liked = False
+    if ip_hash:
+        existing_like = db.session.execute(
+            db.select(ArticleLike).filter_by(article_id=article.id, ip_hash=ip_hash)
+        ).scalar_one_or_none()
+        has_liked = existing_like is not None
+
     return jsonify(
         {
             "id": article.slug,
             "title": article.title,
             "date": article.date,
             "content": article.content,
+            "tags": [tag.to_dict() for tag in article.tags] if article.tags else [],
+            "stats": stats.to_dict() if stats else {"view_count": 0, "like_count": 0},
+            "has_liked": has_liked
         }
     )
+
+
+@app.route("/api/article/<category_slug>/<article_slug>/like", methods=["POST"])
+def like_article(category_slug: str, article_slug: str) -> Response:
+    """
+    点赞文章接口。
+    使用IP哈希防止同一用户重复点赞。
+    """
+    import hashlib
+
+    category = (
+        db.session.execute(db.select(Category).filter_by(slug=category_slug)).scalar_one_or_none()
+    )
+
+    if not category:
+        return make_response(jsonify({"error": "Category not found"}), 404)
+
+    article = (
+        db.session.execute(
+            db.select(Article).filter_by(slug=article_slug, category_id=category.id)
+        ).scalar_one_or_none()
+    )
+
+    if not article:
+        return make_response(jsonify({"error": "Article not found"}), 404)
+
+    # 获取IP哈希
+    client_ip = request.remote_addr or request.headers.get('X-Forwarded-For', 'unknown')
+    ip_hash = hashlib.sha256(f"{client_ip}:{article.id}".encode()).hexdigest()
+
+    # 检查是否已点赞
+    existing_like = db.session.execute(
+        db.select(ArticleLike).filter_by(article_id=article.id, ip_hash=ip_hash)
+    ).scalar_one_or_none()
+
+    if existing_like:
+        return jsonify({"error": "Already liked", "liked": True}), 400
+
+    # 获取或创建统计记录
+    stats = db.session.execute(
+        db.select(ArticleStats).filter_by(article_id=article.id)
+    ).scalar_one_or_none()
+
+    if not stats:
+        stats = ArticleStats(article_id=article.id, view_count=0, like_count=0)
+        db.session.add(stats)
+
+    # 创建点赞记录
+    new_like = ArticleLike(article_id=article.id, ip_hash=ip_hash)
+    db.session.add(new_like)
+
+    # 增加点赞数
+    stats.like_count += 1
+    db.session.commit()
+
+    return jsonify({
+        "message": "Liked successfully",
+        "liked": True,
+        "like_count": stats.like_count
+    })
+
+
+@app.route("/api/article/<category_slug>/<article_slug>/related")
+def get_related_articles_api(category_slug: str, article_slug: str) -> Response:
+    """
+    获取相关文章推荐。
+    基于相同标签或相同分类推荐相关内容。
+    """
+    category = (
+        db.session.execute(db.select(Category).filter_by(slug=category_slug)).scalar_one_or_none()
+    )
+
+    if not category:
+        return make_response(jsonify({"error": "Category not found"}), 404)
+
+    article = (
+        db.session.execute(
+            db.select(Article).filter_by(slug=article_slug, category_id=category.id)
+        ).scalar_one_or_none()
+    )
+
+    if not article:
+        return make_response(jsonify({"error": "Article not found"}), 404)
+
+    # 获取相关文章
+    limit = request.args.get('limit', 5, type=int)
+    related_articles = article.get_related_articles(limit=limit)
+
+    return jsonify({
+        "articles": [
+            {
+                "id": a.slug,
+                "uid": a.uid,
+                "title": a.title,
+                "date": a.date,
+                "category": a.category.slug if a.category else None,
+                "tags": [tag.to_dict() for tag in a.tags] if a.tags else []
+            }
+            for a in related_articles
+        ]
+    })
 
 
 @app.route("/api/friends")
@@ -586,6 +873,102 @@ def get_plans() -> Response:
             filtered_plans.append(p.to_dict())
             
     return jsonify(filtered_plans)
+
+# endregion
+
+
+# ==========================================
+# region 🏷️标签管理接口（公开）
+# ==========================================
+
+@app.route("/api/tags")
+def get_all_tags() -> Response:
+    """获取所有标签列表。"""
+    tags = db.session.execute(db.select(Tag)).scalars().all()
+    return jsonify({"tags": [tag.to_dict() for tag in tags]})
+
+
+@app.route("/api/tags/<int:tag_id>/articles")
+def get_articles_by_tag(tag_id: int) -> Response:
+    """获取指定标签下的所有文章。"""
+    tag = db.session.get(Tag, tag_id)
+    if not tag:
+        return make_response(jsonify({"error": "Tag not found"}), 404)
+
+    articles = tag.articles if tag.articles else []
+    return jsonify({
+        "tag": tag.to_dict(),
+        "articles": [a.to_dict_with_tags() for a in articles]
+    })
+
+
+# endregion
+
+
+# ==========================================
+# region 🏷️标签管理接口（管理员）
+# ==========================================
+
+@app.route("/api/admin/tags", methods=["POST"])
+@jwt_required()
+def create_tag():
+    """创建新标签（需要 access_token）。"""
+    data = request.json or {}
+    if not data.get("name"):
+        return jsonify({"error": "Tag name is required"}), 400
+
+    # 检查标签是否已存在
+    existing = db.session.execute(
+        db.select(Tag).filter_by(name=data["name"])
+    ).scalar_one_or_none()
+
+    if existing:
+        return jsonify({"error": "Tag already exists"}), 400
+
+    tag = Tag(name=data["name"], color=data.get("color"))
+    db.session.add(tag)
+    db.session.commit()
+
+    return jsonify({"message": "Tag created", "tag": tag.to_dict()})
+
+
+@app.route("/api/admin/tags/<int:tag_id>", methods=["PUT"])
+@jwt_required()
+def update_tag(tag_id: int):
+    """更新标签（需要 access_token）。"""
+    data = request.json or {}
+    tag = db.session.get(Tag, tag_id)
+    if not tag:
+        return jsonify({"error": "Tag not found"}), 404
+
+    if data.get("name"):
+        # 检查新名称是否与其他标签冲突
+        existing = db.session.execute(
+            db.select(Tag).filter_by(name=data["name"])
+        ).scalar_one_or_none()
+        if existing and existing.id != tag_id:
+            return jsonify({"error": "Tag name already exists"}), 400
+        tag.name = data["name"]
+
+    if "color" in data:
+        tag.color = data["color"]
+
+    db.session.commit()
+    return jsonify({"message": "Tag updated", "tag": tag.to_dict()})
+
+
+@app.route("/api/admin/tags/<int:tag_id>", methods=["DELETE"])
+@jwt_required()
+def delete_tag(tag_id: int):
+    """删除标签（需要 access_token）。"""
+    tag = db.session.get(Tag, tag_id)
+    if not tag:
+        return jsonify({"error": "Tag not found"}), 404
+
+    db.session.delete(tag)
+    db.session.commit()
+    return jsonify({"message": "Tag deleted"})
+
 
 # endregion
 
@@ -685,6 +1068,7 @@ def save_article():
     - isNew: 是否为新建文章（True/False）
     - slug, title, category: 必填字段
     - date, content: 可选
+    - tags: 标签ID数组，可选
     """
 
     data = request.json or {}
@@ -718,6 +1102,12 @@ def save_article():
             )
 
             db.session.add(article)
+            # 立即提交以获取 article.id
+            db.session.flush()
+
+            # 创建默认统计记录
+            stats = ArticleStats(article_id=article.id, view_count=0, like_count=0)
+            db.session.add(stats)
 
         else:
             # 更新已有文章
@@ -729,6 +1119,19 @@ def save_article():
             article.date = data.get("date", article.date)
             article.content = data.get("content", "")
             article.category_id = category.id
+
+        # --- 处理标签关联 ---
+        if "tags" in data:
+            tag_ids = data["tags"]
+            if isinstance(tag_ids, list):
+                # 清除现有标签关联
+                article.tags = []
+                # 添加新标签
+                for tag_id in tag_ids:
+                    tag = db.session.get(Tag, tag_id)
+                    if tag:
+                        article.tags.append(tag)
+        # -------------------
 
         # --- 更新每日贡献热力图 ---
         today_str = datetime.now().strftime("%Y-%m-%d")
@@ -744,7 +1147,11 @@ def save_article():
 
         db.session.commit() # 统一提交文章修改和贡献计数
 
-        return jsonify({"message": "Article saved successfully", "id": article.slug})
+        return jsonify({
+            "message": "Article saved successfully",
+            "id": article.slug,
+            "tags": [tag.to_dict() for tag in article.tags] if article.tags else []
+        })
 
     except Exception as e:
         # 出错时回滚事务并返回 500

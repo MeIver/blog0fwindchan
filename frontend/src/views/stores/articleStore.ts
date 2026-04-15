@@ -1,5 +1,6 @@
 // frontend\src\views\stores\articleStore.ts
 import { defineStore } from 'pinia'
+import type { Tag } from '@/types/tag'
 
 // --- 数据接口定义 (与后端返回结构对齐) ---
 export interface ArticleSummary {
@@ -9,8 +10,26 @@ export interface ArticleSummary {
   date: string
 }
 
+export interface ArticleStats {
+  article_id: number
+  view_count: number
+  like_count: number
+}
+
 export interface ArticleDetail extends ArticleSummary {
   content: string // Markdown 内容
+  tags: Tag[]
+  stats: ArticleStats
+  has_liked: boolean
+}
+
+export interface RelatedArticle {
+  id: string
+  uid: string
+  title: string
+  date: string
+  category: string
+  tags: Tag[]
 }
 
 interface ArticleState {
@@ -20,6 +39,8 @@ interface ArticleState {
   }
   // 存储当前正在阅读的文章详情 (包含完整内容)
   currentArticle: ArticleDetail | null
+  // 相关文章推荐
+  relatedArticles: RelatedArticle[]
   isLoading: boolean
   error: string | null
 }
@@ -38,6 +59,7 @@ export const useArticleStore = defineStore('article', {
       tools: [],
     },
     currentArticle: null,
+    relatedArticles: [],
     isLoading: false,
     error: null,
   }),
@@ -116,6 +138,7 @@ export const useArticleStore = defineStore('article', {
 
       this.isLoading = true
       this.currentArticle = null // 先清空旧数据，避免闪烁
+      this.relatedArticles = []
       this.error = null
 
       try {
@@ -142,6 +165,64 @@ export const useArticleStore = defineStore('article', {
         this.error = error instanceof Error ? error.message : '未知错误'
       } finally {
         this.isLoading = false
+      }
+    },
+
+    /**
+     * 3. 点赞文章
+     * @param category 分类 slug
+     * @param id 文章 slug
+     */
+    async likeArticle(category: string, id: string): Promise<boolean> {
+      try {
+        const url = `${API_BASE_URL}/article/${category}/${id}/like`
+        const response = await fetch(url, { method: 'POST' })
+
+        if (!response.ok) {
+          const data = await response.json()
+          if (data.error === 'Already liked') {
+            // 已经点赞过了，更新本地状态
+            if (this.currentArticle) {
+              this.currentArticle.has_liked = true
+            }
+            return false
+          }
+          throw new Error(data.error || '点赞失败')
+        }
+
+        const result = await response.json()
+        // 更新本地状态
+        if (this.currentArticle) {
+          this.currentArticle.has_liked = true
+          this.currentArticle.stats.like_count = result.like_count
+        }
+        return true
+      } catch (error) {
+        console.error('💥 点赞失败:', error)
+        return false
+      }
+    },
+
+    /**
+     * 4. 获取相关文章推荐
+     * @param category 分类 slug
+     * @param id 文章 slug
+     * @param limit 返回数量限制
+     */
+    async fetchRelatedArticles(category: string, id: string, limit: number = 5) {
+      try {
+        const url = `${API_BASE_URL}/article/${category}/${id}/related?limit=${limit}`
+        const response = await fetch(url)
+
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`)
+        }
+
+        const data = await response.json()
+        this.relatedArticles = data.articles || []
+      } catch (error) {
+        console.error('💥 加载相关文章失败:', error)
+        this.relatedArticles = []
       }
     },
   },

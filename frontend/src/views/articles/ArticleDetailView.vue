@@ -36,6 +36,29 @@
           <i class="fas fa-coffee"></i>
           <span>阅读约 {{ readingTime }} 分钟</span>
         </div>
+        <!-- 阅读量统计 -->
+        <div class="info-item" v-if="article.stats">
+          <i class="fas fa-eye"></i>
+          <span>{{ article.stats.view_count }} 阅读</span>
+        </div>
+        <!-- 点赞按钮 -->
+        <div class="info-item like-item" @click="handleLike">
+          <i class="fas fa-heart" :class="{ 'liked': article.has_liked }"></i>
+          <span>{{ article.stats?.like_count || 0 }} 点赞</span>
+        </div>
+      </div>
+
+      <!-- 标签展示 -->
+      <div v-if="article?.tags?.length" class="article-tags">
+        <span class="tags-label"><i class="fas fa-tags"></i> 标签：</span>
+        <span
+          v-for="tag in article.tags"
+          :key="tag.id"
+          class="tag-item"
+          :style="tag.color ? { backgroundColor: tag.color } : {}"
+        >
+          {{ tag.name }}
+        </span>
       </div>
 
       <!-- 核心内容渲染区：挂载高性能打字机组件 -->
@@ -54,6 +77,29 @@
       <div v-else class="loading-wrapper glass-container">
         <i class="fas fa-circle-notch fa-spin"></i>
         <span>正在加载文章...</span>
+      </div>
+    </div>
+
+    <!-- 相关文章推荐 -->
+    <div v-if="relatedArticles.length" class="related-articles-section">
+      <h3 class="related-title">
+        <i class="fas fa-thumbs-up"></i> 相关推荐
+      </h3>
+      <div class="related-list">
+        <router-link
+          v-for="rel in relatedArticles"
+          :key="rel.id"
+          :to="`/articles/${rel.category}/${rel.id}`"
+          class="related-item"
+        >
+          <span class="related-item-title">{{ rel.title }}</span>
+          <div class="related-item-meta">
+            <span class="related-item-category">{{ getCategoryName(rel.category) }}</span>
+            <span v-if="rel.tags?.length" class="related-item-tags">
+              <i class="fas fa-tag"></i> {{ rel.tags.map(t => t.name).join(', ') }}
+            </span>
+          </div>
+        </router-link>
       </div>
     </div>
 
@@ -86,6 +132,7 @@ import { useArticleStore } from '@/views/stores/articleStore'
 import { useArticleInfo } from '@/composables/useArticleInfo'
 import { useToast } from '@/composables/useToast'
 import { useRoute } from 'vue-router'
+import type { RelatedArticle } from '@/views/stores/articleStore'
 
 import ContentTypeWriter from '@/components/common/ContentTypeWriter.vue'
 import ArticleNavigation from '@/components/ArticleNavigation.vue'
@@ -138,6 +185,7 @@ const type = computed(() => {
 // 当前文章的响应式数据源
 const article = computed(() => articleStore.currentArticle)
 const articleContent = computed(() => article.value?.content || '')
+const relatedArticles = computed<RelatedArticle[]>(() => articleStore.relatedArticles)
 
 // --- 文章元数据提取 ---
 // 解构出字数、精确行数、阅读时间以及更新行数的回调函数
@@ -151,6 +199,36 @@ const { prevArticle, nextArticle } = useArticleNavigation({
   articles,
   currentId,
 })
+
+// --- 分类名称映射 ---
+const getCategoryName = (slug: string): string => {
+  const map: Record<string, string> = {
+    frontend: '技术手记',
+    topics: '奇怪杂谈',
+    novels: '幻想物语',
+    tools: '工具箱',
+  }
+  return map[slug] || slug
+}
+
+// --- 点赞处理 ---
+const handleLike = async () => {
+  if (!article.value) return
+  if (article.value.has_liked) {
+    notify({
+      type: 'info',
+      message: '你已经点赞过啦 (＾▽＾)',
+    })
+    return
+  }
+  const success = await articleStore.likeArticle(type.value, currentId.value)
+  if (success) {
+    notify({
+      type: 'success',
+      message: '点赞成功！谢谢支持 (＾▽＾)',
+    })
+  }
+}
 
 /**
  * 滚动监听处理器：计算并派发全局阅读进度
@@ -225,10 +303,12 @@ onMounted(async () => {
     // 内容加载完毕后，平滑滚动至顶部，提供清爽的阅读起点
     if (article.value) {
       window.scrollTo({ top: 0, behavior: 'smooth' })
+      // 3. 加载相关文章推荐
+      await articleStore.fetchRelatedArticles(type.value, route.params.id as string)
     }
   }
 
-  // 3. 开启全局顶部进度条的显示权限，并挂载被动式滚动监听器以优化性能
+  // 4. 开启全局顶部进度条的显示权限，并挂载被动式滚动监听器以优化性能
   showProgress.value = true
   window.addEventListener('scroll', handleReadingScroll, { passive: true })
 })
@@ -257,6 +337,8 @@ watch(
 
       if (article.value) {
         window.scrollTo({ top: 0, behavior: 'smooth' })
+        // 加载相关文章推荐
+        await articleStore.fetchRelatedArticles(type.value, id)
       }
     }
   },
