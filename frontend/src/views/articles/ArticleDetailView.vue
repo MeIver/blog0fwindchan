@@ -26,16 +26,42 @@
           <i class="fas fa-file-word"></i>
           <span>约 {{ estimateWords }} 字</span>
         </div>
-        <!-- 展示经过 Pretext 引擎精确测算的视觉行数 (仅在测算完成后显示) -->
         <div class="info-item" v-if="exactLineCount > 0">
           <i class="fas fa-align-left"></i>
           <span>排版共 {{ exactLineCount }} 行</span>
         </div>
-        <!-- 展示基于字数估算的预计阅读时间 -->
         <div class="info-item">
           <i class="fas fa-coffee"></i>
           <span>阅读约 {{ readingTime }} 分钟</span>
         </div>
+        <div class="info-item">
+          <i class="fas fa-eye"></i>
+          <span>{{ article?.stats?.view_count || 0 }} 阅读</span>
+        </div>
+      </div>
+
+      <!-- 标签展示区 -->
+      <div v-if="article?.tags?.length" class="article-tags">
+        <span class="tag-label">
+          <i class="fas fa-tags"></i>
+          标签：
+        </span>
+        <span v-for="tag in article.tags" :key="tag.id" class="tag-item">
+          {{ tag.name }}
+        </span>
+      </div>
+
+      <!-- 点赞与互动区 -->
+      <div class="interaction-bar">
+        <button
+          class="like-btn"
+          :class="{ liked: article?.has_liked }"
+          @click="handleLike"
+        >
+          <i :class="article?.has_liked ? 'fas fa-heart' : 'far fa-heart'"></i>
+          <span>{{ article?.stats?.like_count || 0 }}</span>
+          <span class="btn-text">点赞</span>
+        </button>
       </div>
 
       <!-- 核心内容渲染区：挂载高性能打字机组件 -->
@@ -56,6 +82,9 @@
         <span>正在加载文章...</span>
       </div>
     </div>
+
+    <!-- 相关文章推荐 -->
+    <RelatedArticles :article-slug="currentId" />
 
     <!-- 底部：上一篇/下一篇 导航栏 -->
     <ArticleNavigation
@@ -90,6 +119,7 @@ import { useRoute } from 'vue-router'
 import ContentTypeWriter from '@/components/common/ContentTypeWriter.vue'
 import ArticleNavigation from '@/components/ArticleNavigation.vue'
 import ArticleTocPet from '@/components/common/ArticleTocPet.vue'
+import RelatedArticles from '@/components/common/RelatedArticles.vue'
 
 import '@/styles/correctContentMargin.css'
 import '@/styles/articleContent.css'
@@ -178,6 +208,26 @@ const handleReadingScroll = () => {
 }
 
 /**
+ * 点赞按钮点击处理
+ */
+const handleLike = async () => {
+  if (!article.value) return
+  try {
+    const result = await articleStore.toggleLike(article.value.id)
+    notify({
+      type: 'success',
+      message: result.liked ? '❤️ 感谢点赞Ovo！' : '已取消点赞',
+    })
+  } catch (err) {
+    notify({
+      type: 'error',
+      title: '操作失败！QAQ',
+      message: `${err}`,
+    })
+  }
+}
+
+/**
  * 文章内容区域的事件代理 (Event Delegation)
  * @description 拦截并处理 Markdown 动态渲染内容中的所有交互事件。
  * 依靠 CSS 驱动状态动画，JS 仅负责调用 API 与切换类名。
@@ -225,6 +275,10 @@ onMounted(async () => {
     // 内容加载完毕后，平滑滚动至顶部，提供清爽的阅读起点
     if (article.value) {
       window.scrollTo({ top: 0, behavior: 'smooth' })
+      // 延迟记录阅读量（防止刷量）
+      setTimeout(() => {
+        articleStore.incrementViewCount(article.value!.id)
+      }, 2000)
     }
   }
 
@@ -257,6 +311,10 @@ watch(
 
       if (article.value) {
         window.scrollTo({ top: 0, behavior: 'smooth' })
+        // 延迟记录阅读量
+        setTimeout(() => {
+          articleStore.incrementViewCount(article.value!.id)
+        }, 2000)
       }
     }
   },

@@ -1,5 +1,7 @@
 // frontend\src\views\stores\articleStore.ts
 import { defineStore } from 'pinia'
+import api from '@/api'
+import type { Tag, ArticleStats } from '@/types/article'
 
 // --- 数据接口定义 (与后端返回结构对齐) ---
 export interface ArticleSummary {
@@ -7,56 +9,51 @@ export interface ArticleSummary {
   uid: string // 后端的 uid
   title: string
   date: string
+  tags?: Tag[]
+  stats?: ArticleStats
 }
 
 export interface ArticleDetail extends ArticleSummary {
   content: string // Markdown 内容
+  has_liked?: boolean
 }
 
 interface ArticleState {
-  // 存储各分类下的文章列表 (摘要信息)
   articles: {
     [key: string]: ArticleSummary[]
   }
-  // 存储当前正在阅读的文章详情 (包含完整内容)
   currentArticle: ArticleDetail | null
+  allTags: Tag[]
+  relatedArticles: ArticleSummary[]
   isLoading: boolean
   error: string | null
 }
 
-// --- API 基地址 (本地开发调试用) ---
-// 直接使用相对路径，Vite 代理会自动处理
 const API_BASE_URL = '/api'
 
 export const useArticleStore = defineStore('article', {
   state: (): ArticleState => ({
     articles: {
-      // 预先定义一些键以符合类型，虽然下面的 fetch 会动态填充
       frontend: [],
       topics: [],
       novels: [],
       tools: [],
     },
     currentArticle: null,
+    allTags: [],
+    relatedArticles: [],
     isLoading: false,
     error: null,
   }),
 
   getters: {
-    // 修改为通用的 getter，不限制 key 为特定类型
     getArticleList: (state) => (category: string) => {
       return state.articles[category] || []
     },
   },
 
   actions: {
-    /**
-     * 1. 获取文章列表索引 (替换原来的 fetchArticleIndex)
-     * 请求后端的 /api/articles/index 接口
-     */
     async fetchArticleIndex() {
-      // 如果数据已经加载过，就不要重复请求 (简单的缓存策略)
-      // 你可以根据需要去掉这行判断，或者增加过期时间机制
       if (Object.keys(this.articles).length > 0 && this.articles.frontend.length > 0) {
         return
       }
@@ -66,24 +63,19 @@ export const useArticleStore = defineStore('article', {
       try {
         console.log('📡 Fetching article index from API...')
         const response = await fetch(`${API_BASE_URL}/articles/index`)
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`)
-        }
+        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`)
         const data = await response.json()
 
-        // 数据结构验证：确保返回的是一个对象，键是分类名，值是数组
         if (typeof data !== 'object' || data === null) {
           throw new Error('API return invalid format')
         }
 
-        // 将后端返回的分类数据映射到这里的 state
-        // 使用解构赋值来处理默认值，防止某个键不存在导致错误
         const {
           frontend = [],
           topics = [],
           novels = [],
           tools = [],
-          ...otherCategories // 捕获未来可能新增的其他分类
+          ...otherCategories
         } = data
 
         this.articles = {
@@ -102,39 +94,26 @@ export const useArticleStore = defineStore('article', {
       }
     },
 
-    /**
-     * 2. 获取单篇文章详情 (替换原来的 fetchArticle)
-     * 请求后端的 /api/article/<category>/<id> 接口
-     * @param category 分类 slug (如 'frontend')
-     * @param id 文章 slug (如 'about-blog')
-     */
     async fetchArticle(category: string, id: string) {
-      // 如果当前已经加载了这篇文章，就不重复请求
       if (this.currentArticle && this.currentArticle.id === id) {
         return
       }
 
       this.isLoading = true
-      this.currentArticle = null // 先清空旧数据，避免闪烁
+      this.currentArticle = null
       this.error = null
 
       try {
         console.log(`📡 Fetching article: ${category}/${id}...`)
-        // 注意：这里需要传入 category 和 id 两个参数来构建 URL
         const url = `${API_BASE_URL}/article/${category}/${id}`
         const response = await fetch(url)
 
         if (!response.ok) {
-          // 如果是 404，抛出特定错误
-          if (response.status === 404) {
-            throw new Error('文章不存在 (404)')
-          }
+          if (response.status === 404) throw new Error('文章不存在 (404)')
           throw new Error(`HTTP error! status: ${response.status}`)
         }
 
-        // 直接解析 JSON，后端返回的数据里已经包含了 content 字段
         const articleData: ArticleDetail = await response.json()
-
         this.currentArticle = articleData
         console.log(`✅ Article '${id}' loaded successfully.`)
       } catch (error) {
@@ -142,6 +121,73 @@ export const useArticleStore = defineStore('article', {
         this.error = error instanceof Error ? error.message : '未知错误'
       } finally {
         this.isLoading = false
+      }
+    },
+
+    async incrementViewCount(articleSlug: string) {
+      try {
+        await api.post(`/article/${articleSlug}/view`)
+      } catch (error) {
+        console.error('记录阅读量失败:', error)
+      }
+    },
+
+    async toggleLike(articleSlug: string) {
+      try {
+        const response = await api.post(`/article/${articleSlug}/like`)
+        if (this.currentArticle && this.currentArticle.id === articleSlug) {
+          this.currentArticle.has_liked = response.data.liked
+          if (this.currentArticle.stats) {
+            this.currentArticle.stats.like_count = response.data.like_count
+          }
+        }
+        return response.data
+      } catch (error) {
+        console.error('点赞失败:', error)
+        throw error
+      }
+    },
+
+    async fetchAllTags() {
+      try {
+        const response = await api.get('/tags')
+        this.allTags = response.data.tags
+        return response.data.tags
+      } catch (error) {
+        console.error('获取标签列表失败:', error)
+        throw error
+      }
+    },
+
+    async fetchRelatedArticles(articleSlug: string) {
+      try {
+        const response = await api.get(`/article/${articleSlug}/related`)
+        this.relatedArticles = response.data.articles
+        return response.data.articles
+      } catch (error) {
+        console.error('获取相关文章失败:', error)
+        throw error
+      }
+    },
+
+    async saveTag(tagData: Partial<Tag>) {
+      try {
+        const response = await api.post('/tags', tagData)
+        await this.fetchAllTags()
+        return response.data.tag
+      } catch (error) {
+        console.error('保存标签失败:', error)
+        throw error
+      }
+    },
+
+    async deleteTag(tagId: number) {
+      try {
+        await api.delete(`/tags/${tagId}`)
+        await this.fetchAllTags()
+      } catch (error) {
+        console.error('删除标签失败:', error)
+        throw error
       }
     },
   },
