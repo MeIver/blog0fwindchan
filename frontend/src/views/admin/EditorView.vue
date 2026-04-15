@@ -52,6 +52,36 @@
               <input v-model="form.date" type="date" class="meta-input date-input" />
             </div>
           </div>
+          <!-- 标签选择 -->
+          <div class="tag-selector">
+            <div class="tag-selector-header">
+              <i class="fas fa-tags"></i>
+              <span>文章标签</span>
+              <button class="refresh-tags-btn" @click="refreshTags" title="刷新标签">
+                <i class="fas fa-sync-alt" :class="{ 'fa-spin': tagStore.isLoading }"></i>
+              </button>
+            </div>
+            <div class="tag-list">
+              <label
+                v-for="tag in tagStore.tags"
+                :key="tag.id"
+                class="tag-checkbox"
+                :style="tag.color ? { borderColor: tag.color, backgroundColor: selectedTags.includes(tag.id) ? tag.color : 'transparent' } : {}"
+                :class="{ selected: selectedTags.includes(tag.id) }"
+              >
+                <input
+                  type="checkbox"
+                  :value="tag.id"
+                  v-model="selectedTags"
+                  class="tag-checkbox-input"
+                />
+                <span class="tag-name" :style="selectedTags.includes(tag.id) && tag.color ? { color: '#fff' } : {}">{{ tag.name }}</span>
+              </label>
+              <span v-if="tagStore.tags.length === 0 && !tagStore.isLoading" class="no-tags">
+                暂无标签，请在标签管理中创建
+              </span>
+            </div>
+          </div>
         </template>
       </div>
 
@@ -220,6 +250,7 @@ import { useArticleInfo } from '@/composables/useArticleInfo'
 import { useArticleStore } from '@/views/stores/articleStore'
 import { useGlobalModalStore } from '@/views/stores/globalModalStore'
 import { useImageLayoutStore } from '@/views/stores/imageLayoutStore'
+import { useTagStore } from '@/views/stores/tagStore'
 import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { useToast } from '@/composables/useToast'
 import { useRouter, useRoute } from 'vue-router'
@@ -239,6 +270,7 @@ const route = useRoute()
 const articleStore = useArticleStore()
 const modalStore = useGlobalModalStore()
 const layoutStore = useImageLayoutStore()
+const tagStore = useTagStore()
 const { confirm, notify } = useToast()
 
 const { isDarkTheme, formatDate, markdownOptions: baseMarkdownOptions } = useArticleContent()
@@ -294,6 +326,9 @@ const form = reactive({
   content: '',
 })
 
+// 选中的标签
+const selectedTags = ref<number[]>([])
+
 // 计算文章内容
 const contentRef = computed(() => form.content)
 const { estimateWords } = useArticleInfo(contentRef)
@@ -301,6 +336,9 @@ const isNewPost = computed(() => !route.params.slug)
 
 // 初始化加载文章数据
 onMounted(async () => {
+  // 加载标签列表
+  await tagStore.fetchTags()
+
   if (!isNewPost.value) {
     const category = route.params.category as string
     const slug = route.params.slug as string
@@ -312,6 +350,10 @@ onMounted(async () => {
       form.content = post.content
       form.date = post.date
       form.category = category
+      // 加载文章已有的标签
+      if (post.tags && post.tags.length > 0) {
+        selectedTags.value = post.tags.map(tag => tag.id)
+      }
       isEditing.value = false
     } else {
       alert('加载文章失败，可能是不存在哦')
@@ -321,6 +363,15 @@ onMounted(async () => {
     isEditing.value = true
   }
 })
+
+// 刷新标签
+const refreshTags = async () => {
+  await tagStore.refreshTags()
+  notify({
+    type: 'success',
+    message: '标签列表已刷新',
+  })
+}
 
 // --- 编辑逻辑 ---
 
@@ -502,7 +553,11 @@ const savePost = async () => {
   }
   saving.value = true
   try {
-    const response = await api.post('/articles', { ...form, isNew: isNewPost.value })
+    const response = await api.post('/articles', {
+      ...form,
+      isNew: isNewPost.value,
+      tags: selectedTags.value,
+    })
     if (response.status === 200) {
       isEditing.value = false
       if (isNewPost.value) {
@@ -928,5 +983,94 @@ const goBack = async () => {
 
 .capitalize {
   text-transform: capitalize;
+}
+
+/* 标签选择器样式 */
+.tag-selector {
+  margin-top: 1rem;
+  padding: 1rem;
+  background: rgba(255, 255, 255, 0.5);
+  border-radius: 8px;
+  border: 1px solid rgba(0, 0, 0, 0.05);
+}
+
+.dark-theme .tag-selector {
+  background: rgba(0, 0, 0, 0.3);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.tag-selector-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  font-weight: 600;
+  color: var(--text-color);
+}
+
+.tag-selector-header i {
+  color: var(--accent-color);
+}
+
+.refresh-tags-btn {
+  margin-left: auto;
+  background: transparent;
+  border: none;
+  color: var(--accent-color);
+  cursor: pointer;
+  padding: 0.25rem;
+  border-radius: 4px;
+  transition: all 0.2s;
+}
+
+.refresh-tags-btn:hover {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.tag-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.4rem 0.8rem;
+  border: 2px solid rgba(0, 0, 0, 0.1);
+  border-radius: 20px;
+  cursor: pointer;
+  transition: all 0.2s;
+  background: transparent;
+}
+
+.dark-theme .tag-checkbox {
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.tag-checkbox:hover {
+  border-color: var(--accent-color);
+  transform: translateY(-1px);
+}
+
+.tag-checkbox.selected {
+  border-color: var(--accent-color);
+  box-shadow: 0 2px 8px rgba(0, 119, 255, 0.2);
+}
+
+.tag-checkbox-input {
+  display: none;
+}
+
+.tag-name {
+  font-size: 0.9rem;
+  color: var(--text-color);
+}
+
+.no-tags {
+  color: #999;
+  font-size: 0.9rem;
+  font-style: italic;
 }
 </style>
