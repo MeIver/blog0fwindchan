@@ -374,7 +374,92 @@ class Plan(db.Model):
             "update_date": self.update_date,
             "sort_order": self.sort_order
         }
-    
+
+
+class Comment(db.Model):
+    """评论模型，用于文章详情页的评论互动功能。
+
+    Attributes:
+        id: 自增主键。
+        article_slug: 文章 slug，关联到对应的文章。
+        nickname: 评论者昵称（游客/登录用户）。
+        email: 评论者邮箱（用于头像和联系）。
+        website: 评论者个人网站（可选）。
+        content: 评论内容，支持 Markdown。
+        parent_id: 父评论 ID，用于嵌套回复。
+        is_admin: 是否为管理员评论。
+        created_at: 评论创建时间。
+        ip: 评论者 IP 地址（用于反垃圾）。
+        user_agent: 评论者浏览器信息。
+    """
+
+    def __init__(
+        self,
+        article_slug: str,
+        nickname: str,
+        content: str,
+        email: Optional[str] = None,
+        website: Optional[str] = None,
+        parent_id: Optional[int] = None,
+        is_admin: bool = False,
+    ):
+        """初始化评论项。
+
+        Args:
+            article_slug: 文章唯一标识。
+            nickname: 评论者昵称。
+            content: 评论内容。
+            email: 评论者邮箱（可选）。
+            website: 评论者网站（可选）。
+            parent_id: 父评论 ID（可选，用于回复）。
+            is_admin: 是否为管理员评论。
+        """
+        self.article_slug = article_slug
+        self.nickname = nickname
+        self.email = email
+        self.website = website
+        self.content = content
+        self.parent_id = parent_id
+        self.is_admin = is_admin
+        self.created_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    article_slug: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    nickname: Mapped[str] = mapped_column(String(50), nullable=False)
+    email: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    website: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    parent_id: Mapped[Optional[int]] = mapped_column(ForeignKey("comment.id"), nullable=True, index=True)
+    is_admin: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[str] = mapped_column(String(20), nullable=False)
+    ip: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    user_agent: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+
+    replies: Mapped[List["Comment"]] = cast(
+        Mapped[List["Comment"]],
+        db.relationship("Comment", backref=db.backref("parent", remote_side=[id]), lazy=True),
+    )
+
+    def to_dict(self) -> Dict[str, Any]:
+        """将评论转换为字典格式。
+
+        Returns:
+            包含评论详情的字典。
+        """
+        return {
+            "id": self.id,
+            "article_slug": self.article_slug,
+            "nickname": self.nickname,
+            "email": self.email,
+            "website": self.website,
+            "content": self.content,
+            "parent_id": self.parent_id,
+            "parent_nickname": self.parent.nickname if self.parent else None,
+            "is_admin": self.is_admin,
+            "created_at": self.created_at,
+            "replies": [reply.to_dict() for reply in self.replies] if self.replies else [],
+        }
+
 # endregion 
 
 
@@ -1123,6 +1208,133 @@ def delete_sponsor(id: int):
     db.session.delete(sponsor)
     db.session.commit()
     return jsonify({"message": "Sponsor deleted"})
+
+# endregion
+
+
+# ==========================================
+# region 💬 评论管理接口
+# ==========================================
+
+@app.route("/api/comments/<article_slug>")
+def get_comments(article_slug: str) -> Response:
+    """获取指定文章的所有评论（仅一级评论，嵌套回复包含在 replies 字段中）。
+
+    Args:
+        article_slug: 文章唯一标识。
+
+    Returns:
+        包含评论列表的 JSON 响应。
+    """
+    comments = (
+        db.session.execute(
+            db.select(Comment)
+            .filter_by(article_slug=article_slug, parent_id=None)
+            .order_by(Comment.created_at.desc())
+        )
+        .scalars()
+        .all()
+    )
+
+    def add_parent_nickname(comment: Comment) -> Dict[str, Any]:
+        result = comment.to_dict()
+        for reply in result["replies"]:
+            reply["parent_nickname"] = comment.nickname
+        return result
+
+    return jsonify({"comments": [add_parent_nickname(c) for c in comments], "total": len(comments)})
+
+
+@app.route("/api/comments", methods=["POST"])
+def create_comment():
+    """创建新评论（支持游客和管理员）。
+
+    请求体字段：
+    - article_slug: 文章标识
+    - nickname: 评论者昵称
+    - content: 评论内容（支持 Markdown）
+    - email: 可选，邮箱
+    - website: 可选，个人网站
+    - parent_id: 可选，父评论 ID（用于回复）
+
+    如果用户已登录且为管理员，is_admin 自动设为 true。
+    """
+    data = request.json or {}
+
+    if not data.get("article_slug") or not data.get("nickname") or not data.get("content"):
+        return jsonify({"error": "article_slug, nickname and content are required"}), 400
+
+    try:
+        from flask_jwt_extended import verify_jwt_in_request, get_jwt_identity
+
+        is_admin = False
+        try:
+            verify_jwt_in_request(optional=True)
+            user_id = get_jwt_identity()
+            if user_id:
+                is_admin = True
+        except Exception:
+            pass
+
+        parent_id = data.get("parent_id")
+        if parent_id:
+            parent_comment = db.session.get(Comment, int(parent_id))
+            if not parent_comment:
+                return jsonify({"error": "Parent comment not found"}), 404
+            if parent_comment.parent_id:
+                return jsonify({"error": "Only 2-level nesting allowed"}), 400
+
+        new_comment = Comment(
+            article_slug=data["article_slug"],
+            nickname=data["nickname"],
+            content=data["content"],
+            email=data.get("email"),
+            website=data.get("website"),
+            parent_id=parent_id,
+            is_admin=is_admin,
+        )
+
+        new_comment.ip = request.remote_addr
+        new_comment.user_agent = request.user_agent.string[:200] if request.user_agent else None
+
+        db.session.add(new_comment)
+        db.session.commit()
+
+        return jsonify({"message": "Comment posted successfully", "comment": new_comment.to_dict()})
+
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/comments/<int:id>", methods=["DELETE"])
+@jwt_required()
+def delete_comment(id: int):
+    """删除评论（仅管理员可删除）。
+
+    Args:
+        id: 评论 ID。
+
+    Returns:
+        操作成功的提示信息。
+    """
+
+    def delete_replies(comment: Comment) -> None:
+        for reply in comment.replies:
+            delete_replies(reply)
+        db.session.delete(comment)
+
+    comment = db.session.get(Comment, id)
+    if not comment:
+        return jsonify({"error": "Comment not found"}), 404
+
+    try:
+        delete_replies(comment)
+        db.session.commit()
+        return jsonify({"message": "Comment deleted"})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({"error": str(e)}), 500
 
 
 # endregion
