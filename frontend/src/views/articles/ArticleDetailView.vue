@@ -36,6 +36,29 @@
           <i class="fas fa-coffee"></i>
           <span>阅读约 {{ readingTime }} 分钟</span>
         </div>
+        <!-- 阅读量统计 -->
+        <div class="info-item">
+          <i class="fas fa-eye"></i>
+          <span>{{ article.view_count || 0 }} 次阅读</span>
+        </div>
+        <!-- 点赞数统计 -->
+        <div class="info-item like-item" :class="{ liked: articleStore.hasLiked }" @click="handleLike">
+          <i :class="articleStore.hasLiked ? 'fas fa-heart' : 'far fa-heart'"></i>
+          <span>{{ article.like_count || 0 }} 点赞</span>
+        </div>
+      </div>
+
+      <!-- 标签展示 -->
+      <div v-if="article?.tags && article.tags.length > 0" class="article-tags">
+        <router-link
+          v-for="tag in article.tags"
+          :key="tag.id"
+          class="tag-item"
+          :to="{ name: 'FrontEnd', query: { tag: tag.slug } }"
+        >
+          <i class="fas fa-tag"></i>
+          {{ tag.name }}
+        </router-link>
       </div>
 
       <!-- 核心内容渲染区：挂载高性能打字机组件 -->
@@ -54,6 +77,32 @@
       <div v-else class="loading-wrapper glass-container">
         <i class="fas fa-circle-notch fa-spin"></i>
         <span>正在加载文章...</span>
+      </div>
+
+      <!-- 相关文章推荐 -->
+      <div v-if="relatedArticles.length > 0" class="related-articles">
+        <h3 class="related-title">
+          <i class="fas fa-link"></i>
+          相关推荐
+        </h3>
+        <div class="related-list">
+          <div
+            v-for="related in relatedArticles"
+            :key="related.id"
+            class="related-item glass-container"
+            @click="goToRelatedArticle(related)"
+          >
+            <div class="related-info">
+              <h4>{{ related.title }}</h4>
+              <span class="related-date">{{ formatDate(related.date) }}</span>
+            </div>
+            <div v-if="related.tags && related.tags.length > 0" class="related-tags">
+              <span v-for="tag in related.tags.slice(0, 2)" :key="tag.id" class="mini-tag">
+                {{ tag.name }}
+              </span>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -85,7 +134,7 @@ import { useCodeHighlight } from '@/composables/useCodeHighlight'
 import { useArticleStore } from '@/views/stores/articleStore'
 import { useArticleInfo } from '@/composables/useArticleInfo'
 import { useToast } from '@/composables/useToast'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import ContentTypeWriter from '@/components/common/ContentTypeWriter.vue'
 import ArticleNavigation from '@/components/ArticleNavigation.vue'
@@ -100,6 +149,7 @@ import '@/styles/codeBlock.css'
 // --- Store 与路由实例 ---
 const settingsStore = useSettingsStore()
 const route = useRoute()
+const router = useRouter()
 const articleStore = useArticleStore()
 
 const { notify } = useToast()
@@ -138,6 +188,7 @@ const type = computed(() => {
 // 当前文章的响应式数据源
 const article = computed(() => articleStore.currentArticle)
 const articleContent = computed(() => article.value?.content || '')
+const relatedArticles = computed(() => articleStore.relatedArticles)
 
 // --- 文章元数据提取 ---
 // 解构出字数、精确行数、阅读时间以及更新行数的回调函数
@@ -156,7 +207,7 @@ const { prevArticle, nextArticle } = useArticleNavigation({
  * 滚动监听处理器：计算并派发全局阅读进度
  * @description
  * 在页面发生滚动时触发。
- * 若当前判定处于“打字机动画模式” (isTypingMode 为 true)，则拒绝篡改 globalProgress，
+ * 若当前判定处于"打字机动画模式" (isTypingMode 为 true)，则拒绝篡改 globalProgress，
  * 将进度控制权保留给 ContentTypeWriter 组件。
  * 打字结束后，依据页面当前的滚动高度比例 (0% - 100%) 平滑更新阅读进度条。
  */
@@ -213,6 +264,44 @@ const handleContentClick = async (e: MouseEvent) => {
   }
 }
 
+/**
+ * 点赞处理函数
+ */
+const handleLike = async () => {
+  if (!article.value) return
+
+  const result = await articleStore.likeArticle(article.value.id)
+
+  if (result.success) {
+    notify({
+      type: 'success',
+      message: '感谢点赞！❤️',
+    })
+  } else if (result.message) {
+    notify({
+      type: 'info',
+      message: result.message,
+    })
+  }
+}
+
+/**
+ * 跳转到相关文章
+ */
+const goToRelatedArticle = (related: { id: string; category: string | null }) => {
+  if (!related.category) return
+
+  const routeName = related.category === 'frontend' ? 'FrontEndArticle'
+    : related.category === 'topics' ? 'TopicsArticle'
+    : related.category === 'novels' ? 'NovelsArticle'
+    : 'FrontEndArticle'
+
+  router.push({
+    name: routeName,
+    params: { id: related.id }
+  })
+}
+
 // --- 生命周期钩子 ---
 
 onMounted(async () => {
@@ -241,7 +330,7 @@ onUnmounted(() => {
 
 /**
  * 路由参数监听器
- * @description 监听同路由下 ID 参数的变化 (例如点击了底部“下一篇”导航)。
+ * @description 监听同路由下 ID 参数的变化 (例如点击了底部"下一篇"导航)。
  * 触发后重新拉取对应文章的数据并使页面平滑回滚至顶部。
  */
 watch(
@@ -291,3 +380,117 @@ watch(
   { immediate: true, deep: true },
 )
 </script>
+
+<style scoped>
+.article-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+  padding: 0 10px;
+}
+
+.tag-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 12px;
+  background: rgba(100, 150, 255, 0.15);
+  border-radius: 16px;
+  font-size: 0.85rem;
+  color: var(--text-color);
+  text-decoration: none;
+  transition: all 0.2s ease;
+}
+
+.tag-item:hover {
+  background: rgba(100, 150, 255, 0.3);
+  transform: translateY(-1px);
+}
+
+.dark-theme .tag-item {
+  background: rgba(100, 150, 255, 0.2);
+}
+
+.like-item {
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.like-item:hover {
+  color: #ff6b6b;
+  transform: scale(1.05);
+}
+
+.like-item.liked {
+  color: #ff6b6b;
+}
+
+.like-item.liked i {
+  animation: heartbeat 0.3s ease;
+}
+
+@keyframes heartbeat {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.3); }
+  100% { transform: scale(1); }
+}
+
+.related-articles {
+  margin-top: 40px;
+  padding: 20px;
+}
+
+.related-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  font-size: 1.1rem;
+  color: var(--text-color);
+}
+
+.related-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.related-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.related-item:hover {
+  transform: translateX(8px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.related-info h4 {
+  margin: 0 0 4px 0;
+  font-size: 1rem;
+  color: var(--text-color);
+}
+
+.related-date {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.related-tags {
+  display: flex;
+  gap: 6px;
+}
+
+.mini-tag {
+  padding: 2px 8px;
+  background: rgba(100, 150, 255, 0.15);
+  border-radius: 12px;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+</style>

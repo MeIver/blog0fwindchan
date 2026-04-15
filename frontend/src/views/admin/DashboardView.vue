@@ -59,7 +59,42 @@
         <PaginationControls :pagination="articlePagination" />
       </div>
 
-      <!-- 2. 友链列表 -->
+      <!-- 2. 标签列表 -->
+      <div v-else-if="currentTab === 'tags'" class="tab-content">
+        <FilterBar v-model:searchText="tagSearchText" placeholder="搜索标签名称..." />
+        <div class="list-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th class="col-name">标签名称</th>
+                <th class="col-slug">标识符</th>
+                <th class="col-count">文章数</th>
+                <th class="col-action">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="tag in paginatedTags" :key="tag.id">
+                <td class="col-name">
+                  <span class="tag-badge">{{ tag.name }}</span>
+                </td>
+                <td class="col-slug">{{ tag.slug }}</td>
+                <td class="col-count">{{ getTagArticleCount(tag.id) }}</td>
+                <td class="action-cell col-action">
+                  <button @click="editTag(tag)" class="icon-btn edit">
+                    <i class="fas fa-pen"></i>
+                  </button>
+                  <button @click="deleteTag(tag)" class="icon-btn del">
+                    <i class="fas fa-trash"></i>
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <PaginationControls :pagination="tagPagination" />
+      </div>
+
+      <!-- 3. 友链列表 -->
       <div v-else-if="currentTab === 'friends'" class="tab-content">
         <FilterBar
           v-model:searchText="friendSearchText"
@@ -101,7 +136,7 @@
         <PaginationControls :pagination="friendPagination" />
       </div>
 
-      <!-- 3. 画廊列表 -->
+      <!-- 4. 画廊列表 -->
       <div v-else-if="currentTab === 'gallery'" class="tab-content">
         <FilterBar v-model:searchText="gallerySearchText" placeholder="搜索作品标题或描述..." />
         <div class="list-wrapper">
@@ -126,7 +161,7 @@
         <PaginationControls :pagination="galleryPagination" />
       </div>
 
-      <!-- 4. 计划列表 -->
+      <!-- 5. 计划列表 -->
       <div v-else-if="currentTab === 'plans'" class="tab-content">
         <FilterBar v-model:searchText="planSearchText" placeholder="搜索计划内容..." />
         <div class="list-wrapper">
@@ -176,7 +211,7 @@
         <PaginationControls :pagination="planPagination" />
       </div>
 
-      <!-- 5. 投喂列表 -->
+      <!-- 6. 投喂列表 -->
       <div v-else-if="currentTab === 'sponsors'" class="tab-content">
         <FilterBar v-model:searchText="sponsorSearchText" placeholder="搜索投喂大佬昵称或留言..." />
         <div class="list-wrapper">
@@ -217,6 +252,32 @@
         <PaginationControls :pagination="sponsorPagination" />
       </div>
     </div>
+
+    <!-- 标签编辑模态框 -->
+    <div v-if="showTagModal" class="modal-overlay" @click="closeTagModal">
+      <div class="modal-content" @click.stop>
+        <div class="modal-header">
+          <h3>{{ editingTag ? '编辑标签' : '创建标签' }}</h3>
+          <button class="modal-close" @click="closeTagModal">
+            <i class="fas fa-times"></i>
+          </button>
+        </div>
+        <div class="modal-body">
+          <div class="form-group">
+            <label>标签名称</label>
+            <input v-model="tagForm.name" type="text" placeholder="例如：Vue.js" />
+          </div>
+          <div class="form-group">
+            <label>标识符 (slug)</label>
+            <input v-model="tagForm.slug" type="text" placeholder="例如：vue-js" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn-cancel" @click="closeTagModal">取消</button>
+          <button class="btn-save" @click="saveTag">保存</button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -230,8 +291,9 @@ import { useArticleContent } from '@/composables/useArticleContent'
 import { PlanItem, useActivityStore } from '@/views/stores/activityStore'
 import { useSponsorStore } from '@/views/stores/sponsorStore'
 import { useToast } from '@/composables/useToast'
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, watch, reactive } from 'vue'
 import { useRouter } from 'vue-router'
+import type { Tag } from '@/types/article'
 
 import PaginationControls from '@/components/common/PaginationControls.vue'
 import FilterBar from '@/components/common/FilterBar.vue'
@@ -257,6 +319,7 @@ const sponsorStore = useSponsorStore()
 // Tabs 配置
 const tabs = [
   { key: 'articles', label: '文章管理' },
+  { key: 'tags', label: '标签管理' },
   { key: 'gallery', label: '画廊管理' },
   { key: 'friends', label: '友链管理' },
   { key: 'sponsors', label: '投喂管理' },
@@ -271,6 +334,7 @@ onMounted(() => {
 
 const refreshAllData = () => {
   articleStore.fetchArticleIndex()
+  articleStore.fetchAllTags()
   friendStore.fetchFriends()
   artworkStore.fetchArtworks()
   activityStore.fetchPlans()
@@ -280,6 +344,8 @@ const refreshAllData = () => {
 // --- 顶部按钮逻辑 ---
 const createButtonText = computed(() => {
   switch (currentTab.value) {
+    case 'tags':
+      return '创建标签'
     case 'friends':
       return '有新朋友'
     case 'gallery':
@@ -297,12 +363,15 @@ const createButtonIcon = computed(() => {
   if (currentTab.value === 'gallery') return 'fa-image'
   if (currentTab.value === 'plans') return 'fa-list-check'
   if (currentTab.value === 'sponsors') return 'fa-gift'
+  if (currentTab.value === 'tags') return 'fa-tag'
   return 'fa-pencil-alt'
 })
 
 const handleCreate = () => {
   if (currentTab.value === 'articles') {
     router.push({ name: 'EditorCreate' })
+  } else if (currentTab.value === 'tags') {
+    openTagModal(null)
   } else if (currentTab.value === 'friends') {
     modalStore.openFriendModal(null)
   } else if (currentTab.value === 'plans') {
@@ -361,7 +430,112 @@ watch([articleSearchText, articlePageSize], () => {
   articlePage.value = 1
 })
 
-// --- 2. 友链搜索与分页 ---
+// --- 2. 标签搜索与分页 ---
+const tagSearchText = ref('')
+const tagPage = ref(1)
+const tagPageSize = computed(() => settingsStore.pagination.adminArticles || 10)
+
+const filteredTags = computed(() => {
+  const text = tagSearchText.value.toLowerCase()
+  if (!text) return articleStore.allTags
+  return articleStore.allTags.filter(
+    (tag) => tag.name.toLowerCase().includes(text) || tag.slug.toLowerCase().includes(text)
+  )
+})
+
+const paginatedTags = computed(() => {
+  const start = (tagPage.value - 1) * tagPageSize.value
+  const end = start + tagPageSize.value
+  return filteredTags.value.slice(start, end)
+})
+
+const tagPagination = computed(() => ({
+  currentPage: tagPage.value,
+  totalPages: Math.ceil(filteredTags.value.length / tagPageSize.value) || 1,
+  prevPage: () => {
+    if (tagPage.value > 1) tagPage.value--
+  },
+  nextPage: () => {
+    if (tagPage.value < tagPagination.value.totalPages) tagPage.value++
+  },
+}))
+
+watch([tagSearchText, tagPageSize], () => {
+  tagPage.value = 1
+})
+
+// 获取标签关联的文章数量
+const getTagArticleCount = (tagId: number): number => {
+  let count = 0
+  Object.values(articleStore.articles).forEach(articles => {
+    articles.forEach(article => {
+      if (article.tags?.some(t => t.id === tagId)) {
+        count++
+      }
+    })
+  })
+  return count
+}
+
+// 标签编辑模态框状态
+const showTagModal = ref(false)
+const editingTag = ref<Tag | null>(null)
+const tagForm = reactive({
+  name: '',
+  slug: ''
+})
+
+const openTagModal = (tag: Tag | null) => {
+  editingTag.value = tag
+  if (tag) {
+    tagForm.name = tag.name
+    tagForm.slug = tag.slug
+  } else {
+    tagForm.name = ''
+    tagForm.slug = ''
+  }
+  showTagModal.value = true
+}
+
+const closeTagModal = () => {
+  showTagModal.value = false
+  editingTag.value = null
+}
+
+const saveTag = async () => {
+  if (!tagForm.name || !tagForm.slug) {
+    notify({ type: 'warning', message: '请填写完整信息' })
+    return
+  }
+
+  try {
+    if (editingTag.value) {
+      await api.put(`/tags/${editingTag.value.id}`, tagForm)
+    } else {
+      await api.post('/tags', tagForm)
+    }
+    await articleStore.fetchAllTags()
+    closeTagModal()
+    notify({ type: 'success', message: editingTag.value ? '标签更新成功' : '标签创建成功' })
+  } catch {
+    notify({ type: 'error', message: '操作失败' })
+  }
+}
+
+const editTag = (tag: Tag) => {
+  openTagModal(tag)
+}
+
+const deleteTag = async (tag: Tag) => {
+  const isConfirmed = await confirm('将会永久消失！（真的很久！）', `确定删除标签"${tag.name}"吗？`)
+  if (isConfirmed) {
+    await api.delete(`/tags/${tag.id}`)
+    await articleStore.fetchAllTags()
+    notifyDeleteSuccess()
+  }
+}
+
+// --- 3. 友链搜索与分页 ---
 const friendSearchText = ref('')
 const friendPage = ref(1)
 // 使用后台专属配置
@@ -1189,5 +1363,165 @@ const deleteSponsor = async (id: number) => {
   .gallery-info h4 {
     font-size: 0.8rem;
   }
+}
+</style>
+
+<style scoped>
+.tag-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  background: rgba(100, 150, 255, 0.15);
+  border-radius: 16px;
+  font-size: 0.9rem;
+  color: var(--text-color);
+}
+
+.col-slug {
+  width: 25%;
+  font-family: monospace;
+  color: var(--text-secondary);
+}
+
+.col-count {
+  width: 100px;
+  text-align: center;
+}
+
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.modal-content {
+  background: var(--bg-color, white);
+  border-radius: 12px;
+  width: 90%;
+  max-width: 400px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+}
+
+.dark-theme .modal-content {
+  background: #2a2a2a;
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem 1.5rem;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.dark-theme .modal-header {
+  border-bottom-color: rgba(255, 255, 255, 0.1);
+}
+
+.modal-header h3 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.modal-close {
+  background: none;
+  border: none;
+  font-size: 1.2rem;
+  cursor: pointer;
+  color: var(--text-secondary);
+  padding: 0;
+}
+
+.modal-close:hover {
+  color: var(--text-color);
+}
+
+.modal-body {
+  padding: 1.5rem;
+}
+
+.form-group {
+  margin-bottom: 1rem;
+}
+
+.form-group:last-child {
+  margin-bottom: 0;
+}
+
+.form-group label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-weight: 500;
+  font-size: 0.9rem;
+}
+
+.form-group input {
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 8px;
+  font-size: 1rem;
+  background: transparent;
+  color: var(--text-color);
+}
+
+.dark-theme .form-group input {
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.form-group input:focus {
+  outline: none;
+  border-color: var(--accent-color);
+}
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  padding: 1rem 1.5rem;
+  border-top: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.dark-theme .modal-footer {
+  border-top-color: rgba(255, 255, 255, 0.1);
+}
+
+.btn-cancel,
+.btn-save {
+  padding: 0.6rem 1.2rem;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-cancel {
+  background: transparent;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  color: var(--text-secondary);
+}
+
+.dark-theme .btn-cancel {
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.btn-cancel:hover {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.btn-save {
+  background: var(--accent-color);
+  border: none;
+  color: white;
+}
+
+.btn-save:hover {
+  opacity: 0.9;
 }
 </style>

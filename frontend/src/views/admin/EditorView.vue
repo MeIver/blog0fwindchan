@@ -52,6 +52,34 @@
               <input v-model="form.date" type="date" class="meta-input date-input" />
             </div>
           </div>
+          <!-- 标签选择区域 -->
+          <div class="tag-selector">
+            <div class="tag-selector-header">
+              <i class="fas fa-tags"></i>
+              <span>文章标签</span>
+            </div>
+            <div class="tag-selector-content">
+              <div v-if="articleStore.allTags.length === 0" class="no-tags-hint">
+                暂无标签，请先在后台创建标签
+              </div>
+              <div v-else class="tag-checkbox-group">
+                <label
+                  v-for="tag in articleStore.allTags"
+                  :key="tag.id"
+                  class="tag-checkbox"
+                  :class="{ selected: selectedTagIds.includes(tag.id) }"
+                >
+                  <input
+                    type="checkbox"
+                    :value="tag.id"
+                    v-model="selectedTagIds"
+                    class="tag-checkbox-input"
+                  />
+                  <span class="tag-checkbox-label">{{ tag.name }}</span>
+                </label>
+              </div>
+            </div>
+          </div>
         </template>
       </div>
 
@@ -294,6 +322,9 @@ const form = reactive({
   content: '',
 })
 
+// 选中的标签ID列表
+const selectedTagIds = ref<number[]>([])
+
 // 计算文章内容
 const contentRef = computed(() => form.content)
 const { estimateWords } = useArticleInfo(contentRef)
@@ -301,6 +332,9 @@ const isNewPost = computed(() => !route.params.slug)
 
 // 初始化加载文章数据
 onMounted(async () => {
+  // 加载所有标签
+  await articleStore.fetchAllTags()
+
   if (!isNewPost.value) {
     const category = route.params.category as string
     const slug = route.params.slug as string
@@ -312,6 +346,10 @@ onMounted(async () => {
       form.content = post.content
       form.date = post.date
       form.category = category
+      // 加载文章已有的标签
+      if (post.tags) {
+        selectedTagIds.value = post.tags.map(t => t.id)
+      }
       isEditing.value = false
     } else {
       alert('加载文章失败，可能是不存在哦')
@@ -502,7 +540,11 @@ const savePost = async () => {
   }
   saving.value = true
   try {
-    const response = await api.post('/articles', { ...form, isNew: isNewPost.value })
+    const response = await api.post('/articles', { 
+      ...form, 
+      isNew: isNewPost.value,
+      tag_ids: selectedTagIds.value 
+    })
     if (response.status === 200) {
       isEditing.value = false
       if (isNewPost.value) {
@@ -928,5 +970,80 @@ const goBack = async () => {
 
 .capitalize {
   text-transform: capitalize;
+}
+
+.tag-selector {
+  margin-top: 1rem;
+  padding: 1rem;
+  background: rgba(255, 255, 255, 0.3);
+  border-radius: 8px;
+  box-shadow: 0 0 10px rgba(0, 119, 255, 0.12);
+}
+
+.dark-theme .tag-selector {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.tag-selector-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-weight: 600;
+  color: var(--accent-color);
+}
+
+.tag-selector-content {
+  min-height: 40px;
+}
+
+.no-tags-hint {
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  font-style: italic;
+}
+
+.tag-checkbox-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tag-checkbox {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  background: rgba(100, 150, 255, 0.1);
+  border: 1px solid rgba(100, 150, 255, 0.3);
+  border-radius: 20px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.tag-checkbox:hover {
+  background: rgba(100, 150, 255, 0.2);
+}
+
+.tag-checkbox.selected {
+  background: rgba(100, 150, 255, 0.3);
+  border-color: var(--accent-color);
+}
+
+.dark-theme .tag-checkbox {
+  background: rgba(100, 150, 255, 0.15);
+  border-color: rgba(100, 150, 255, 0.4);
+}
+
+.tag-checkbox-input {
+  display: none;
+}
+
+.tag-checkbox-label {
+  font-size: 0.9rem;
+  color: var(--text-color);
+}
+
+.tag-checkbox.selected .tag-checkbox-label {
+  font-weight: 500;
 }
 </style>
